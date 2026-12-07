@@ -106,6 +106,12 @@ fails with `Unable to initialize Netlink socket: Protocol not supported`.
 Legacy iptables is available, so `install-wifi-airplay.sh` installs the
 `iptables` package and uses `/usr/sbin/iptables-legacy`.
 
+`install-wifi-airplay.sh` also replaces `/usr/local/bin/uxplay-watchdog.py`
+(keeping `.bak-wifi-airplay`): the session watchdog restarts `uxplay.service`
+after a session ends, which used to bring the USB receiver up on top of the
+running Wi-Fi receiver - two uxplay processes, port conflict. The patched
+watchdog skips everything while `uxplay-wifi.service` is active.
+
 Cameras and microphone are **not** part of this: UVC/UAC2 are USB-gadget
 protocols and have no Wi-Fi equivalent without virtual devices on the Mac.
 

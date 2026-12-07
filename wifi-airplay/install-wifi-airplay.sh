@@ -16,6 +16,9 @@
 #   $HOME/.config/systemd/user/zb-airplay-wifi-app.service  юнит-обёртка
 #   $HOME/.local/bin/zb-airplay-wifi.sh              само приложение
 #   $HOME/.local/share/applications/zb10s-wifi-airplay.desktop  ярлык
+#   /usr/local/bin/uxplay-watchdog.py                сторож uxplay с правкой:
+#                                                    не поднимает основной
+#                                                    приёмник в Wi-Fi-режиме
 #
 # Конфиг avahi НЕ меняется: фильтр переключает allow-interfaces на wlan0
 # только на время работы приложения и возвращает usb0 при остановке.
@@ -53,6 +56,16 @@ sed -e "s/\"zbuser\"/\"$ZB_USER\"/" \
     "$SRC/50-zb-airplay-wifi.rules" > /etc/polkit-1/rules.d/50-zb-airplay-wifi.rules
 chmod 644 /etc/polkit-1/rules.d/50-zb-airplay-wifi.rules
 
+# 2b) сторож uxplay.  Без правки он по завершении сессии делает
+#     `systemctl --user restart uxplay.service` и поднимает основной
+#     USB-приёмник прямо поверх работающего Wi-Fi-приёмника (два uxplay,
+#     конфликт портов, порт 7000 на usb0 закрыт фильтром).
+if [ -f /usr/local/bin/uxplay-watchdog.py ] && \
+   [ ! -f /usr/local/bin/uxplay-watchdog.py.bak-wifi-airplay ]; then
+    cp -p /usr/local/bin/uxplay-watchdog.py /usr/local/bin/uxplay-watchdog.py.bak-wifi-airplay
+fi
+install -m 755 "$SRC/uxplay-watchdog.py" /usr/local/bin/uxplay-watchdog.py
+
 # 3) пользовательские файлы (пути и uid приводятся к реальному пользователю)
 mkdir -p "$ZB_HOME/.local/bin" \
          "$ZB_HOME/.local/share/applications" \
@@ -76,6 +89,7 @@ user_file "$SRC/zb10s-wifi-airplay.desktop" "$ZB_HOME/.local/share/applications/
 # 4) systemd
 systemctl daemon-reload
 systemctl try-restart polkit.service 2>/dev/null || systemctl restart polkit.service 2>/dev/null || true
+systemctl try-restart uxplay-watchdog.service 2>/dev/null || true
 
 runuser -u "$ZB_USER" -- env \
     HOME="$ZB_HOME" \
