@@ -35,6 +35,7 @@ touch controller, different tablet and a different desktop.
 | `restore.sh` | Restores a golden build onto a tablet from a backup tree (see "Not included") |
 | `install-ncm-modules.sh` | Builds/installs the USB NCM kernel modules |
 | `create-user.sh`, `zb-apply-user.sh` | Create the desktop user and rewrite the shipped files for it |
+| `wifi-airplay/` | Optional: AirPlay mirroring over Wi-Fi as a separate receiver "ZB10S WiFi" (`install-wifi-airplay.sh`) |
 | `STATE.md` | Working notes for this build (Russian) |
 | `docs/README-build-notes.ru.md` | Earlier build notes (Russian) |
 | `LICENSE` | MIT, upstream copyright notice |
@@ -74,6 +75,39 @@ command on the Mac:
 ```sh
 grep -rl /Users/zbuser mac-core | xargs sed -i '' "s|/Users/zbuser|/Users/$(whoami)|g"
 ```
+
+## AirPlay over Wi-Fi (optional)
+
+The main AirPlay receiver ("ZB10S") runs over the USB link. `wifi-airplay/`
+adds a **second** receiver, "ZB10S WiFi", that is reachable over Wi-Fi only.
+It is a separate application, so it never fights with the working USB receiver:
+while the app is open the USB receiver is stopped, and closing the app (even
+killing it) brings the USB receiver back.
+
+```sh
+sudo ./wifi-airplay/install-wifi-airplay.sh        # on the tablet, as root
+# then: menu -> "ZB10S WiFi (AirPlay)", or
+systemctl --user start zb-airplay-wifi-app.service
+```
+
+How "Wi-Fi only" is enforced - uxplay listens and advertises on every
+interface, so two things happen while the app runs:
+
+1. **avahi** is switched from `usb0` to `wlan0` (this build ships
+   `allow-interfaces=usb0` in `/etc/avahi/avahi-daemon.conf`, so nothing was
+   advertised over Wi-Fi at all). The original config is restored on stop.
+2. **iptables-legacy** drops mDNS (UDP 5353, both directions) and the AirPlay
+   ports (TCP 7000-7002, 7100; UDP 6000-6002, 7011) on `usb0`, as a fallback in
+   case the Mac still has the USB address cached. The rest of the USB gadget
+   (NCM, UAC2 audio, UVC camera, adb) is untouched.
+
+nftables cannot be used on this kernel: `CONFIG_NF_TABLES` is not set, `nft`
+fails with `Unable to initialize Netlink socket: Protocol not supported`.
+Legacy iptables is available, so `install-wifi-airplay.sh` installs the
+`iptables` package and uses `/usr/sbin/iptables-legacy`.
+
+Cameras and microphone are **not** part of this: UVC/UAC2 are USB-gadget
+protocols and have no Wi-Fi equivalent without virtual devices on the Mac.
 
 ## Not included
 

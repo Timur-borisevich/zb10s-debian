@@ -1,0 +1,12 @@
+[Unit]
+Description=ZB10S: AirPlay только по Wi-Fi (avahi на wlan0 + блокировка AirPlay/mDNS на usb0)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Скрипт перезапускает avahi-daemon и ждёт его готовности (иначе uxplay
+# теряет регистрацию сервиса), поэтому дефолтного таймаута мало.
+TimeoutStartSec=60
+TimeoutStopSec=60
+ExecStart=/usr/local/sbin/zb-airplay-wifi-only.sh start
+ExecStop=/usr/local/sbin/zb-airplay-wifi-only.sh stop

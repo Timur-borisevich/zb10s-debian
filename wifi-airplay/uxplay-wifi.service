@@ -1,0 +1,24 @@
+[Unit]
+Description=UxPlay AirPlay mirroring (Wi-Fi receiver "ZB10S WiFi")
+After=graphical-session.target
+
+[Service]
+Environment=XDG_RUNTIME_DIR=/run/user/1001
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=GDK_BACKEND=wayland
+Environment=LD_PRELOAD=/usr/local/lib/uxplay-noaudio.so
+Environment=GST_PLUGIN_PATH=/usr/lib/aarch64-linux-gnu/gstreamer-1.0
+ExecStart=/home/zbuser/uxplay-wifi-run.sh
+# ExecStopPost здесь НЕТ намеренно: этот юнит перезапускается сам
+# (Restart=always), и подъём основного USB-приёмника при каждой остановке
+# давал бы два одновременно работающих uxplay и конфликт портов.
+# Возврат USB-приёмника и снятие фильтра делает zb-airplay-wifi-app.service
+# (ExecStopPost) и само приложение zb-airplay-wifi.sh.
+Restart=always
+StandardOutput=null
+StandardError=journal
+RestartSec=2
+
+[Install]
+WantedBy=default.target

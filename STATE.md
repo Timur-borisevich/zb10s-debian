@@ -891,3 +891,105 @@ gsl3673 отдаёт касания в разных слотах и длител
 Диагностическое расширение `zb-diag@local` (снимок состояния оболочки каждые
 200 мс в `/tmp/zb-diag.log`) остаётся на диске выключенным — включать только
 на время проверок: `gnome-extensions enable zb-diag@local`.
+
+## 07.12.2026 — штатный диалог питания GNOME возвращён
+
+Долгое нажатие кнопки питания (>= 1.5 с) снова открывает ШТАТНЫЙ диалог GNOME:
+`zb-powerkey.py` вызывает `gnome-session-quit --power-off` вместо zenity.
+Короткое нажатие по-прежнему блокирует/разблокирует экран.
+Бэкап прежнего обработчика: `/usr/local/bin/zb-powerkey.py.bak-20261207-zenity`.
+
+Проверка (инъекция долгого нажатия через uinput): в логе `zb-powerkey`
+"показываю штатный диалог питания GNOME", в оболочке `modal=1`, окно uxplay
+осталось `fs=true`, поток жив (ESTAB=2); закрытие по Escape - код возврата 0,
+аптайм не сбросился.
+
+Внимание: в штатном диалоге есть пункт «Сон». Сон на этом планшете рвёт
+USB-гаджет (NCM/UAC2/UVC) и adb - это и была причина, по которой диалог
+убирали.
+
+## 07.12.2026 — публичный репозиторий
+
+`https://github.com/Timur-borisevich/zb10s-debian` (public). Состав: restore.sh,
+install-ncm-modules.sh, screen-control/, mac-core/, STATE.md, README.md (новый,
+английский), docs/README-build-notes.ru.md, LICENSE (MIT апстрима),
+create-user.sh, zb-apply-user.sh. Снапшоты (system-snapshot, root-scripts,
+etc-scripts, gnome-extension) и retired/ НЕ публикуются.
+
+Пользователь: в файлах плейсхолдер `zbuser` (uid 1001); `create-user.sh`
+создаёт реальный аккаунт, `zb-apply-user.sh` подставляет имя и uid в
+установленные файлы. Mac-пути - `/Users/zbuser` (одна команда sed в README).
+Локальная копия: `/Volumes/SSD 1TB/zb10s-publish`.
+
+## 07.12.2026 — AirPlay по Wi-Fi: приложение «ZB10S WiFi» (Вариант А)
+
+По Wi-Fi переводится ТОЛЬКО AirPlay-зеркало. Камеры и микрофон по Wi-Fi не
+делаем: UVC/UAC2 — это протоколы USB-гаджета, по Wi-Fi их нет (потребовались
+бы виртуальные устройства на Mac: CoreMediaIO для камеры, BlackHole/CoreAudio
+для микрофона).
+
+Состав (каталог `wifi-airplay/`, установка `install-wifi-airplay.sh`):
+
+| Файл | Куда ставится | Что делает |
+|---|---|---|
+| `uxplay-wifi-run.sh` | `$HOME/uxplay-wifi-run.sh` | uxplay с `-n "ZB10S WiFi" -m 02:5A:42:31:30:54`, те же видео-флаги |
+| `uxplay-wifi.service` | `$HOME/.config/systemd/user/` | Wi-Fi-приёмник, `Restart=always`, БЕЗ `ExecStopPost` |
+| `zb-airplay-wifi.sh` | `$HOME/.local/bin/` | приложение: `--start` / `--stop` / `--status`, по умолчанию окно zenity |
+| `zb-airplay-wifi-app.service` | `$HOME/.config/systemd/user/` | обёртка приложения, `ExecStopPost=... --stop` |
+| `zb10s-wifi-airplay.desktop` | `$HOME/.local/share/applications/` | ярлык в меню GNOME |
+| `zb-airplay-wifi-only.sh` | `/usr/local/sbin/` | фильтр «только Wi-Fi» |
+| `zb-airplay-wifi-only.service` | `/etc/systemd/system/` | системный юнит фильтра, `TimeoutStartSec/TimeoutStopSec=60` |
+| `50-zb-airplay-wifi.rules` | `/etc/polkit-1/rules.d/` | разрешает пользователю start/stop юнита фильтра |
+
+Как работает «только Wi-Fi» (две ступени):
+1. `avahi`: в этой сборке в `/etc/avahi/avahi-daemon.conf` зашито
+   `allow-interfaces=usb0`, то есть по Wi-Fi приёмник не рекламируется
+   вообще. Фильтр на время работы приложения переключает avahi на `wlan0`
+   (бэкап конфига `/etc/avahi/avahi-daemon.conf.zb-wifi-bak`), при остановке
+   возвращает `usb0`.
+2. `iptables-legacy`: на `usb0` дропаются mDNS (UDP 5353 в обе стороны) и
+   порты AirPlay (TCP 7000-7002, 7100; UDP 6000-6002, 7011) — страховка на
+   случай, если у Mac остался в кэше USB-адрес. Цепочки `ZB_AIRPLAY_IN` /
+   `ZB_AIRPLAY_OUT`. Остальной USB-гаджет (NCM, UAC2, UVC, adb) не трогается.
+
+Почему не nftables: в ядре нет `CONFIG_NF_TABLES` (`nft` падает с
+«Unable to initialize Netlink socket: Protocol not supported»); legacy
+iptables есть (`CONFIG_IP_NF_IPTABLES=y`, `CONFIG_IP_NF_FILTER=y`),
+поэтому установлен пакет `iptables` 1.8.11-2 и используется
+`/usr/sbin/iptables-legacy`.
+
+Гонка с avahi: uxplay регистрирует сервис сразу после старта; если
+avahi-daemon ещё поднимается, регистрация молча теряется и приёмник не
+рекламируется. Поэтому фильтр после `systemctl restart avahi-daemon`
+ждёт готовности демона, а приложение ждёт 3 с после включения фильтра
+перед стартом uxplay. Таймауты юнита увеличены до 60 с — иначе systemd
+убивал `ExecStop` на середине (юнит уходил в `failed`).
+
+`ExecStopPost` намеренно убран из `uxplay-wifi.service`: юнит
+перезапускается сам (`Restart=always`), и подъём основного USB-приёмника
+при каждой остановке давал два одновременно работающих uxplay и конфликт
+портов. Возврат USB-приёмника делает приложение и `ExecStopPost`
+юнита-обёртки `zb-airplay-wifi-app.service`.
+
+Проверено (живые логи, `dns-sd` с Mac, `nc` по обоим линкам):
+- старт: `uxplay.service` inactive, `uxplay-wifi.service` active, фильтр
+  active, `правил drop: 9; allow-interfaces=wlan0`; на Mac
+  `ZB10S WiFi` виден на if 18 (Wi-Fi), `dns-sd -L` →
+  `rk3562-debian.local.:7000 (interface 18)`, `deviceid=02:5a:42:31:30:54`;
+- порты с Mac: `192.168.7.2:7000` (USB) закрыт, `192.168.0.28:7000` (Wi-Fi)
+  открыт, `192.168.7.2:5555` (adb) жив;
+- падение uxplay-wifi (`kill`): systemd перезапустил приёмник, фильтр
+  остался, USB-приёмник НЕ поднялся, реклама на if 18 сохранилась;
+- аварийное закрытие приложения (`kill -s SIGTERM --kill-who=main`):
+  `ExecStopPost` обёртки вернул `uxplay.service` active, фильтр снят,
+  `allow-interfaces=usb0`, на Mac `ZB10S` снова на if 27 (USB);
+- стоп: юнит фильтра `inactive` (не `failed`), реклама `ZB10S` на if 27.
+
+Не проверено: само подключение Mac к «ZB10S WiFi» (клик в GUI Mac с этой
+стороны невозможен) и картинка на экране планшета.
+
+Известный нюанс: `dns-sd -G v4 rk3562-debian.local.` на Mac продолжает
+отдавать и 192.168.7.2 (if 27) — запись A у avahi одна на имя хоста, а
+AirPlay берёт адрес из SRV на том интерфейсе, где нашёл сервис. Если
+клиент всё же выберет USB-адрес, соединение не пройдёт: порт 7000 на usb0
+закрыт фильтром.

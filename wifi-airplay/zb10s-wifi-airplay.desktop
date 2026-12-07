@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ZB10S WiFi (AirPlay)
+Comment=Рекламировать AirPlay-приёмник "ZB10S WiFi" в сети Wi-Fi
+Exec=systemctl --user start zb-airplay-wifi-app.service
+Icon=network-wireless
+Terminal=false
+Categories=Utility;Network;
+Keywords=airplay;uxplay;wifi;mirror;
