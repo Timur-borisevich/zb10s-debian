@@ -1,0 +1,11 @@
+[Unit]
+Description=ZB10S: входной лимит тока PMIC 1,5 А вместо 0,45 А
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/zb-input-current.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

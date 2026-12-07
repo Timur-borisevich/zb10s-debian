@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.zb10s.core</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/ZB10S-Mac-Core.app/Contents/MacOS/zb10s-core</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>StandardOutPath</key>
+    <string>/Users/zbuser/Library/Logs/zb10s-core.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/zbuser/Library/Logs/zb10s-core.err</string>
+</dict>
+</plist>

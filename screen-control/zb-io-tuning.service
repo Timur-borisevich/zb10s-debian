@@ -1,0 +1,11 @@
+[Unit]
+Description=ZB10S I/O tuning (scheduler, readahead)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo none > /sys/block/mmcblk2/queue/scheduler; echo 512 > /sys/block/mmcblk2/queue/read_ahead_kb'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=ZB10S power key: short press = lock/unlock, long press = power menu
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/zb-powerkey.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=ZB10S: панель и шторка поверх полноэкранного зеркала AirPlay
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'printf "ws panel\n" > /run/user/1001/zb-ext-opts'
+
+[Install]
+WantedBy=default.target
