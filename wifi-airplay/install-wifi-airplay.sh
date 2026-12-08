@@ -51,8 +51,8 @@ fi
 # 2) системные файлы
 install -m 755 "$SRC/zb-airplay-wifi-only.sh" /usr/local/sbin/zb-airplay-wifi-only.sh
 install -m 644 "$SRC/zb-airplay-wifi-only.service" /etc/systemd/system/zb-airplay-wifi-only.service
-# в правиле polkit стоит плейсхолдер zbuser
-sed -e "s/\"zbuser\"/\"$ZB_USER\"/" \
+# в правиле polkit имя пользователя - либо реальное (zbuser), либо плейсхолдер
+sed -e "s/\"zbuser\"/\"$ZB_USER\"/" -e "s/\"zbuser\"/\"$ZB_USER\"/" \
     "$SRC/50-zb-airplay-wifi.rules" > /etc/polkit-1/rules.d/50-zb-airplay-wifi.rules
 chmod 644 /etc/polkit-1/rules.d/50-zb-airplay-wifi.rules
 
@@ -74,6 +74,7 @@ mkdir -p "$ZB_HOME/.local/bin" \
 user_file() {
     # $1 - исходник, $2 - назначение, $3 - права
     sed -e "s|/home/zbuser|$ZB_HOME|g" \
+        -e "s|/home/zbuser|$ZB_HOME|g" \
         -e "s|/run/user/1001|/run/user/$ZB_UID|g" \
         "$1" > "$2"
     chown "$ZB_USER:$ZB_GID" "$2"

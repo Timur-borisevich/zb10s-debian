@@ -1003,3 +1003,54 @@ AirPlay берёт адрес из SRV на том интерфейсе, где 
 портов, а порт 7000 на usb0 при этом закрыт фильтром. Проверено: сессия
 Wi-Fi-приёмника (nc на 192.168.0.28:7000) и её завершение — `uxplay.service`
 остался inactive, фильтр active, реклама «ZB10S WiFi» на if 18.
+
+## Состояние на 08.12.2026 — пересобран снимок (точка отката)
+
+Снимок снят с живого планшета скриптом `make-snapshot.sh`
+(`adb shell sh /tmp/make-snapshot.sh /tmp/zb-snap-20261208`). Архивы
+`etc-scripts.tar.gz`, `root-scripts.tar.gz`, `gnome-extension.tar.gz`,
+`system-snapshot.tar.gz` лежат в каталоге сборки; прежние сохранены в
+`retired/` с суффиксом `.retired-20261208`. В `system-snapshot/state/`
+добавлены `os-release`, `uname`, `otg_mode`, `udc-state`, `gpu-devfreq`,
+состояние пользовательских служб и дата снимка.
+
+Что изменилось относительно прошлого снимка:
+
+- **Роль USB-порта зафиксирована при загрузке.** Новый юнит
+  `zb-usb-role-peripheral.service` (`WantedBy=multi-user.target`,
+  `After=multi-user.target usb-gadget.service`) включён. Шаблонный
+  `zb-usb-role@.service` — `static`, включать его нельзя. В снимке
+  `otg_mode=peripheral`, `udc-state=configured`.
+- **Микрофон по требованию.** `zb-mic-demand.service` включён в
+  `default.target`; мост `zb-mic-uac2.service` постоянно не включается
+  (в снимке `inactive`). Добавлены `/usr/local/sbin/zb-mic-kill.sh` и
+  `/etc/udev/rules.d/55-zb-mic-kill.rules` — гашение моста при отключении
+  звуковой карты и `usb0`.
+- **Обёртка Cairo для «Настроек» откачена.**
+  `/usr/local/bin/gnome-control-center` перенесён в
+  `/root/zb-removed-20261208/gnome-control-center.cairo-wrapper`; Настройки
+  снова идут на штатном GL (~3,8 с).
+- **Samba снесена.** Удалены `samba`, `samba-ad-dc`, `samba-ad-provision`,
+  `samba-dsdb-modules`, `winbind`, `libpam-winbind`; порт 445 закрыт,
+  `nsswitch.conf` очищен от winbind, остатки — в `/root/zb-removed-20261208/`.
+  Исходники остались в `samba/`.
+- **GNOME Software + Flathub** установлены, ярлык `org.gnome.Software.desktop`.
+- **Раскладки** `ru` + `us` (`org.gnome.desktop.input-sources`).
+- **Приложение «Роль USB-порта»** переведено с zenity на GTK4/Adwaita
+  (`zb-usb-role-app.py`), сторож `zb-usb-role-watch.sh` передаёт `--popup`.
+- **Больше нет в системе** (в прошлом снимке были): `zb-keyd.service`,
+  `zb-portal-accept.service`, `deskflow-client.service`,
+  `zb-portal-accept-run.sh`, `/usr/local/bin/zb-keyd`, `/usr/local/bin/zb-keysend`.
+  Блок Deskflow в `restore.sh` пропускается сам — он срабатывает только если
+  в архиве есть `deskflow-client.service`.
+- **GPU.** `min_freq` 500 МГц живёт только в памяти: после перезагрузки
+  планшета возвращается 300 МГц, `restore.sh` его не ставит. Зонды фризов:
+  `perf/freeze-probe.py`, `perf/freeze-probe2.py`.
+
+`restore.sh` приведён в соответствие: включает `zb-usb-role-peripheral` и
+`zb-mic-demand` (и выключает `zb-mic-uac2`), перечитывает правила udev,
+симлинки пользовательских юнитов — `rk-audio-pro`, `uxplay`, `zb-ext-opts`,
+`zb-lisgd`, `zb-mic-demand`, `zb-usb-role-watch`.
+
+Архивы снимка содержат файлы сетевых подключений NetworkManager с ключами
+Wi-Fi, поэтому в git не выкладываются — только исходники и документация.

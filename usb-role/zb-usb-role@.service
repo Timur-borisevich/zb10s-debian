@@ -1,0 +1,10 @@
+[Unit]
+Description=ZB10S: роль USB-порта Type-C (%i)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+# Скрипт может ждать перечисления гаджета до 30 с и перезапускать
+# usb-gadget.service, поэтому дефолтного таймаута мало.
+TimeoutStartSec=120
+ExecStart=/usr/local/sbin/zb-usb-role.sh %i

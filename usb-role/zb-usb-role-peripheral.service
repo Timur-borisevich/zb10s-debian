@@ -1,0 +1,17 @@
+[Unit]
+Description=ZB10S: роль USB-порта Type-C = peripheral при загрузке
+Documentation=file:///usr/local/sbin/zb-usb-role.sh
+After=multi-user.target usb-gadget.service
+Wants=usb-gadget.service
+ConditionPathExists=/sys/devices/platform/ff740000.usb2-phy/otg_mode
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Скрипт может ждать перечисления гаджета до 30 с, поэтому дефолтного
+# таймаута мало.
+TimeoutStartSec=120
+ExecStart=/usr/local/sbin/zb-usb-role.sh peripheral
+
+[Install]
+WantedBy=multi-user.target

@@ -60,11 +60,14 @@ done
 # KVM-мост заменён на Deskflow (шаг 7b).
 chmod 755 /usr/local/bin/zb-screen-guard.py \
           /usr/local/bin/zb-gnome-wayland-session.sh \
-          /usr/local/bin/zb-autorotate /usr/local/bin/zb-keyd \
-          /usr/local/bin/zb-keysend /usr/local/bin/zb-lisgd \
+          /usr/local/bin/zb-autorotate \
+          /usr/local/bin/zb-lisgd \
           /usr/local/bin/zb-transform /usr/local/bin/zb-hide-raw-video.sh \
           /usr/local/bin/uxplay-watchdog.py \
           /usr/local/sbin/*.sh /usr/local/sbin/*.py 2>/dev/null
+# Скрипты пользователя (роль порта, микрофон по требованию, замеры)
+chmod 755 /home/zbuser/.local/bin/*.sh /home/zbuser/.local/bin/*.py 2>/dev/null
+chown -R zbuser:zbuser /home/zbuser/.local/bin 2>/dev/null
 chmod 755 /root/*.sh /root/*.py 2>/dev/null
 chmod 644 /root/.asoundrc 2>/dev/null
 
@@ -87,7 +90,8 @@ fi
 chown -R zbuser:zbuser /home/zbuser/.config/systemd/user 2>/dev/null
 # Симлинки включения пользовательских юнитов
 mkdir -p /home/zbuser/.config/systemd/user/default.target.wants
-for u in deskflow-client.service uxplay.service zb-lisgd.service zb-mic-uac2.service; do
+for u in rk-audio-pro.service uxplay.service zb-ext-opts.service zb-lisgd.service \
+         zb-mic-demand.service zb-usb-role-watch.service; do
     [ -f "/home/zbuser/.config/systemd/user/$u" ] || continue
     ln -sf "/home/zbuser/.config/systemd/user/$u" \
            "/home/zbuser/.config/systemd/user/default.target.wants/$u"
@@ -505,9 +509,14 @@ fi
 
 # 7) Включение сервисов
 #    zb-kvm-uinput убран: самописный KVM-мост заменён на Deskflow (шаг 7b).
+#    08.12.2026: добавлен zb-usb-role-peripheral.service - роль порта Type-C
+#    peripheral при загрузке.  Шаблонный zb-usb-role@.service включать нельзя
+#    (он static, без [Install]).
 systemctl daemon-reload && log "systemctl daemon-reload"
+udevadm control --reload-rules 2>/dev/null && log "правила udev перечитаны"
 systemctl enable usb-gadget zbcam-stream zb-usb-guard zb-screen-guard zb-cpufreq \
-    zb-backlight-early zb-hide-raw-video rk-alsa-init 2>/dev/null && log "включены системные юниты"
+    zb-backlight-early zb-hide-raw-video rk-alsa-init zb-usb-role-peripheral \
+    2>/dev/null && log "включены системные юниты"
 
 # 7a-1) Вход без LightDM: greetd с мгновенным безэкранным автологином
 #       в нативную GNOME Wayland.  display-manager.service - алиас greetd;
@@ -519,13 +528,23 @@ if [ -f /etc/systemd/system/greetd.service ]; then
     systemctl enable greetd.service 2>/dev/null && log "включён greetd.service (автологин в GNOME Wayland)"
 fi
 
-if [ -f /home/zbuser/.config/systemd/user/zb-mic-uac2.service ]; then
+# 08.12.2026: микрофонный мост включается только по требованию.
+#   zb-mic-demand.service  - наблюдатель: поднимает мост, когда Mac реально
+#                            забирает звук с UAC2-гаджета.
+#   zb-mic-uac2.service    - сам мост, постоянно НЕ включается.
+if [ -f /home/zbuser/.config/systemd/user/zb-mic-demand.service ]; then
     sudo -u zbuser env XDG_RUNTIME_DIR=/run/user/1001 \
         DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus \
         systemctl --user daemon-reload
     sudo -u zbuser env XDG_RUNTIME_DIR=/run/user/1001 \
         DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus \
-        systemctl --user enable zb-mic-uac2.service && log "включён zb-mic-uac2.service"
+        systemctl --user enable zb-mic-demand.service && log "включён zb-mic-demand.service"
+fi
+if [ -f /home/zbuser/.config/systemd/user/zb-mic-uac2.service ]; then
+    sudo -u zbuser env XDG_RUNTIME_DIR=/run/user/1001 \
+        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus \
+        systemctl --user disable zb-mic-uac2.service 2>/dev/null \
+        && log "zb-mic-uac2.service выключен (мост только по требованию)"
 fi
 
 # 7a) Маски юнитов (свой список из packages/masked-by-zb.txt).

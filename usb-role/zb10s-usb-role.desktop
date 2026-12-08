@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Роль USB-порта
+Comment=Выбрать режим порта Type-C: устройство, хост или авто
+Exec=/home/zbuser/.local/bin/zb-usb-role-dialog.sh
+Icon=usb
+Terminal=false
+Categories=Utility;System;
+Keywords=usb;otg;host;device;роль;

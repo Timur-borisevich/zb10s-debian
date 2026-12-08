@@ -1,0 +1,12 @@
+[Unit]
+Description=ZB10S: микрофон по требованию (мост только когда Mac забирает звук)
+After=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/home/zbuser/.local/bin/zb-mic-demand.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

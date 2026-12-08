@@ -1,0 +1,24 @@
+// Разрешает пользователю zbuser запускать юниты, которые задают роль
+// USB-порта Type-C (zb-usb-role@host.service, zb-usb-role@peripheral.service,
+// zb-usb-role@otg.service). Останавливать их не нужно: юнит oneshot.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") {
+        return;
+    }
+    if (subject.user !== "zbuser") {
+        return;
+    }
+    var unit = action.lookup("unit");
+    if (!unit) {
+        return;
+    }
+    if (unit.indexOf("zb-usb-role@") !== 0) {
+        return;
+    }
+    if (unit.slice(-8) !== ".service") {
+        return;
+    }
+    if (action.lookup("verb") === "start") {
+        return polkit.Result.YES;
+    }
+});
