@@ -1,0 +1,8 @@
+# <file system>  <mount point>  <type>  <options>        <dump>  <pass>
+PARTUUID=c0ffee11-2233-4455-6677-8899aabbccdd  /  ext4  defaults,noatime  0  1
+binfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc defaults 0 0
+/swapfile none swap sw,nofail,pri=10 0 0
+
+# 32 ГБ SD-карта (ext4, LABEL=SDCARD, UUID=17909544-...).  nofail - загрузка не должна
+# падать, если карты нет; noatime - меньше износ флеш-памяти.
+UUID=17909544-f17e-4f44-b862-512877ab5f5e /mnt/sdcard ext4 nofail,noatime 0 2

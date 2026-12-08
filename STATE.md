@@ -411,7 +411,7 @@ UID_N=$(id -u); APP=/Applications/ZB10S-Mac-Core.app
 launchctl bootout gui/$UID_N/local.zb10s.core || true
 cp -f /tmp/zb10s-core "$APP/Contents/MacOS/zb10s-core"; chmod 755 "$APP/Contents/MacOS/zb10s-core"
 codesign --force --sign "ZB10S Local Dev" --identifier local.zb10s.core "$APP"
-launchctl bootstrap gui/$UID_N /Users/zbuser/Library/LaunchAgents/local.zb10s.core.plist
+launchctl bootstrap gui/$UID_N /Users/timur/Library/LaunchAgents/local.zb10s.core.plist
 ```
 
 Копия исходников: `/Volumes/SSD 1TB/zb10s-golden-build/mac-core/`
@@ -618,7 +618,7 @@ Drop-in `deskflow-client-xmode.conf` на планшете переименов�
 Состояние «кто держит управление» больше не определяется по позиции курсора
 (macOS зажимает курсор на 2239, переход на планшет по позиции не виден).
 Источник истины - последняя строка `switch from ... to ...` в
-`/Users/zbuser/Library/Logs/deskflow-server.log` (читается хвост 8 КБ).
+`/Users/timur/Library/Logs/deskflow-server.log` (читается хвост 8 КБ).
 
 ## Курсор Linux на W1 скрывается темой (07.12.2026, 16:00)
 
@@ -1043,9 +1043,17 @@ Wi-Fi-приёмника (nc на 192.168.0.28:7000) и её завершени�
   `zb-portal-accept-run.sh`, `/usr/local/bin/zb-keyd`, `/usr/local/bin/zb-keysend`.
   Блок Deskflow в `restore.sh` пропускается сам — он срабатывает только если
   в архиве есть `deskflow-client.service`.
-- **GPU.** `min_freq` 500 МГц живёт только в памяти: после перезагрузки
-  планшета возвращается 300 МГц, `restore.sh` его не ставит. Зонды фризов:
+- **GPU.** `min_freq` 500 МГц зафиксирован постоянно: юнит
+  `zb-gpu-minfreq.service` (`/etc/systemd/system/`, `WantedBy=multi-user.target`,
+  `ConditionPathExists` на атрибут devfreq, `Type=oneshot` + `RemainAfterExit`)
+  пишет `500000000` в `/sys/class/devfreq/ff320000.gpu/min_freq` при загрузке.
+  Исходник — `gpu-freq/zb-gpu-minfreq.service`; `restore.sh` его включает.
+  Замеры: при 500 МГц подъём частоты 0,00–0,02 с против 0,19–0,43 с при 300 МГц,
+  провал на минимум посреди анимации 0 из 6 против 6 из 6. Зонды фризов:
   `perf/freeze-probe.py`, `perf/freeze-probe2.py`.
+  Внимание: этот юнит появился уже после снятия архивов снимка от 08.12.2026,
+  поэтому в `etc-scripts.tar.gz` его нет — при откате на тот снимок доставить
+  из `gpu-freq/`.
 
 `restore.sh` приведён в соответствие: включает `zb-usb-role-peripheral` и
 `zb-mic-demand` (и выключает `zb-mic-uac2`), перечитывает правила udev,
@@ -1054,3 +1062,179 @@ Wi-Fi-приёмника (nc на 192.168.0.28:7000) и её завершени�
 
 Архивы снимка содержат файлы сетевых подключений NetworkManager с ключами
 Wi-Fi, поэтому в git не выкладываются — только исходники и документация.
+
+## Состояние на 08.12.2026 (после обновления безопасности и установки Cutefish)
+
+- **Полный образ** снят и сверен: `full-image-20261208/` — `chunk-0…7.gz`
+  (`/dev/mmcblk2`, 31 268 536 320 байт), `mmcblk2boot0/1.img.gz` (по 4 194 304),
+  `mmcblk0.img.gz` (30 945 574 912). Все суммы совпали с эталонными.
+  Инструкция отката — `full-image-20261208/RESTORE.md`.
+- **Обновлены 12 пакетов безопасности** (ffmpeg/libav* 7.1.6, libde265-0 1.1.3,
+  linux-libc-dev 6.12.121, wpasupplicant 2.10-24+deb13u1). Удалений 0, новых 0.
+  Красные линии не изменились (проверка `de-stand/redlines-check.sh`).
+- **Phosh** уже был установлен (0.46.0-3+deb13u1), dry-run показал 0 изменений.
+- **Cutefish** установлен из `trixie-nightly` (36 пакетов, удалений 0), ключ
+  `5F527F0CB9764BA0AF99BAE5F4A430BC9E1091A7` проверен по отпечатку.
+  Сразу после установки: `/usr/lib/os-release` возвращён из бэкапа,
+  `cutefish-privacy.service` и `cutefish-dm.service` замаскированы,
+  `display-manager.service` остался на `greetd.service`, тема Plymouth осталась
+  `zb-debian-boot`.
+- **Стенд переключения оболочек** — `de-stand/`: `zb-phosh-session.sh`,
+  `zb-cutefish-session.sh`, `zb-switch-de.sh` (root), `switch-de` (pkexec),
+  polkit-правило `50-zb-switch-de.rules`, ярлыки «Switch to GNOME / Phosh /
+  Cutefish» и «Keep DE». Переключение меняет строку `command` в
+  `/etc/greetd/config.toml`, ставит systemd-таймер `zb-de-rollback` на 120 с
+  и перезапускает greetd. Механизм проверен без перезапуска сессии.
+  Вживую переключение не проверялось — это первый тест пользователя.
+- **Бэкапы перед установкой**: `/root/zb-backup-20261208/` (`greetd-config.toml`,
+  `os-release.content`, `display-manager.txt`, `plymouth-theme.txt`,
+  `zb-gpu-minfreq.service`).
+
+## Правки после первого теста стенда (08.12.2026)
+
+- **Вид GNOME после Cutefish.** Cutefish записал в профиль пользователя
+  `~/.config/gtk-3.0/settings.ini`, `~/.config/gtk-3.0/gtk.css`,
+  `~/.config/gtk-4.0/gtk.css`, `~/.config/fontconfig/conf.d/99-cutefish.conf`
+  и `~/.config/glib-2.0/settings/keyfile` (иконки Cutefish, шрифт Inter,
+  CSS Cutefish) и сменил `org.gnome.desktop.wm.preferences button-layout` —
+  пропадали кнопки окон. Файлы убраны в карантин
+  `/root/zb-removed-20261208/gtk-cutefish-20261208/`, `button-layout` возвращён
+  на `appmenu:minimize,maximize,close`, dconf снова совпадает с эталоном.
+- **Автовосстановление.** `/usr/local/bin/zb-gnome-look-restore.sh` вызывается
+  из `zb-gnome-wayland-session.sh` при каждом входе в GNOME: убирает эти пять
+  файлов в `~/.local/share/zb-cutefish-quarantine/` и возвращает кнопки окон.
+  Проверено на тесте.
+- **Phosh.** `sm.puri.phosh.lockscreen require-unlock=false` — экран
+  блокировки снимается свайпом без пароля. squeekboard в сессии Phosh
+  запускается штатно (подтверждено журналом: `sm.puri.OSK0.desktop`).
+- **Cutefish: поворот.** `~/.config/cutefish/display.json` — `version 2`,
+  `monitors["session:DSI-1"].rotation = 3` (DisplayRotation::Rotate270, то есть
+  поворот содержимого влево), профиль топологии `session:DSI-1`.
+  Диагностика: обёртка сессии пишет состояние композитора в
+  `/tmp/zb-cutefish-display-state.json`.
+- **Cutefish: экранная клавиатура.** Установлен `onboard` 1.4.1-10 (X11).
+  Cutefish не поддерживает XDG autostart и не имеет своей клавиатуры, а
+  squeekboard/maliit требуют `zwlr_layer_shell_v1`, которого у него нет,
+  поэтому `onboard` запускается из `zb-cutefish-session.sh`, когда появляется
+  Xwayland. Лог — `/tmp/zb-onboard.log`.
+
+## ОТКАТ стенда 08.12.2026, 10:35–10:40 (по решению пользователя)
+
+Причина, по которой «вид GNOME не вернулся» после теста стенда, оказалась не в
+шрифте: `cutefish-session` (бинарник) выставляет в окружении **systemd --user**
+`GSETTINGS_BACKEND=keyfile` и `QT_QPA_PLATFORMTHEME=cutefish`. Менеджер
+пользователя `user@1001.service` живёт дольше сессии, поэтому переменные
+доживают до GNOME: шелл читает настройки из `~/.config/glib-2.0/settings/keyfile`,
+а не из dconf, файла нет — и все настройки пустые (нет расширений, дока,
+клавиатуры на всю ширину, темы). Эталон dconf — `system-snapshot/gnome/dconf-dump.txt`
+(снят 08.12.2026 03:51, до Cutefish).
+
+Что сделано:
+- Переменные сняты (`systemctl --user unset-environment GSETTINGS_BACKEND
+  QT_QPA_PLATFORMTHEME`), keyfile убран в карантин.
+- **Стенд снят целиком.** В карантин `/root/zb-removed-20261208/de-stand-rollback-20261208/`
+  перенесены: `zb-phosh-session.sh`, `zb-cutefish-session.sh`, `zb-switch-de.sh`,
+  `switch-de`, `zb-gnome-look-restore.sh`, `50-zb-switch-de.rules`, четыре ярлыка
+  `zb-switch-*`/`zb-keep-de`, `cutefish.list`, `cutefish.asc`, `~/.config/cutefish`,
+  автозапуски `onboard*`, карантин `~/.local/share/zb-cutefish-quarantine` и лог
+  восстановления вида. Обёртка `zb-gnome-wayland-session.sh` возвращена к
+  оригиналу из `/root/zb-backup-20261208/zb-gnome-wayland-session.sh.orig`
+  (копия с хуком восстановления лежит в карантине).
+  `greetd`-конфиг уже был идентичен бэкапу — не менялся.
+- `sm.puri.phosh.lockscreen require-unlock` сброшен (`gsettings reset`).
+- Пакеты: `cutefish-desktop`, `onboard`, `onboard-data`, `cutefish-terminal`,
+  `cutefish-toolkit` вычищены; через `apt-get autoremove` убраны ещё 30 пакетов,
+  которых не было в золотой сборке. 20 пакетов золотой сборки (python3-*,
+  `liburing2`) предварительно защищены `apt-mark manual`. `dpkg --audit` чист.
+- **Регрессия отката:** purge `cutefish-dm` убрал алиас
+  `/etc/systemd/system/display-manager.service`; восстановлен через
+  `systemctl enable greetd.service` (симлинк на `greetd.service`).
+
+Проверено после отката: UDC `configured`, функции гаджета `ncm`/`uac2b`/`uvc`,
+`usb0` UP, `uxplay` active, `zb-mic-demand` active, `min_freq` GPU 500 МГц,
+`greetd` active, тема Plymouth `zb-debian-boot`, `os-release` = Debian 13,
+`fc-match sans-serif` → Noto Sans, dconf совпадает с эталоном (кроме служебных
+ключей gnome-software).
+
+**Не решено (не связано со стендом):** AirPlay-трансляция «запускается и сразу
+падает» — `zb-screen-guard.py` убивает uxplay (`systemctl --user kill -s SIGKILL
+uxplay.service`) по причине «сессия без видеокадров» / «stream ended, closing
+frozen window»; камера на Mac: `zbcam-stream` с 10:25 пишет
+«front: ОСТАНОВКА: ошибка конвейера (кадров=58, сетевых=0)». Ни Cutefish, ни
+Phosh, ни скрипты стенда не трогают USB-гаджет, uxplay и zbcam.
+
+## 08.12.2026, 10:45–10:50 — uxplay и камера: причины и лечение
+
+**AirPlay-зеркало.** Симптом: зеркало стартует и сразу падает. Причина в логе
+`/tmp/uxplay.log`: `Begin streaming to GStreamer video pipeline` →
+`GStreamer error: waylandsink_h264 Window has no size set` — окно зеркала не
+получало размер от композитора, видео не шло, Mac отключался, а
+`zb-screen-guard.py` добивал uxplay через SIGKILL. Граница по времени точная:
+в сессии с загрузки (09:52) зеркало работало, все 9 попыток после 10:14:51
+падали. 10:14:51 — первая сессия GNOME после теста стенда, и в ней (как и в
+следующей, 10:20) **не было ни одного расширения** из-за
+`GSETTINGS_BACKEND=keyfile`. Вывод: зеркало работает только при включённых
+расширениях сборки; в сессии без них waylandsink не получает окно.
+Проверено: после снятия переменных и возврата dconf (сессия 10:31, все 7
+расширений ACTIVE) зеркало работает.
+
+**Камера.** Симптом: чёрный экран на Mac. Диагностика: хост открывает поток,
+конвейер фронтальной камеры (GC02M1 через `rkcif-mipi-lvds2`) стартует, но
+кадры в ветку UVC не доходят; в ядре `stream[0] start streaming` →
+`Allocate dummy buffer` → через 6–7 с `start stopping`. Сторож скрипта пишет
+«нет кадров N с при открытой камере на хосте - перезапуск конвейера» (в коде
+подписано как «завис MPP-энкодер»); в журнале MPP — утечки групп буферов
+(`mpp_group ... not released`), 28 групп за 34 перезапуска. Память и узлы
+сенсоров в норме (2 ГБ свободно, CMA свободен, все 29 узлов на месте в
+`/dev/.v4l-hidden` — это штатное поведение `zb-hide-raw-video.sh`).
+Лечение: `systemctl restart zbcam-stream.service` — новый процесс, чистый
+контекст MPP-энкодера. После рестарта камера заработала. Если повторится —
+перезагрузка планшета (полный сброс VPU).
+
+## 08.12.2026, 10:52 — проверка холодной загрузки после отката
+
+Перезагрузка выполнена, всё поднялось само, без ручных действий:
+- `greetd` active, `display-manager.service` → `greetd.service`, `gnome-shell`
+  стартовал автоматически;
+- все 7 расширений в состоянии **ACTIVE** сразу после входа (в окружении шелла
+  нет `GSETTINGS_BACKEND`/`QT_QPA_PLATFORMTHEME` — настройки читаются из dconf);
+- `uxplay` active, сервис AirPlay объявлен (`advertised AirPlay service`),
+  ошибок `Window has no size set` в новом логе нет;
+- `zbcam-stream` active, конвейеры ждут запроса, ошибок нет;
+- красные линии: UDC `configured`, `ncm`/`uac2b`/`uvc`, `usb0` UP,
+  `zb-mic-demand` active, `min_freq` GPU 500 МГц, `uxplay-watchdog` active.
+
+**Грабля: `systemctl reboot` вешает pid 1.** Штатная перезагрузка дошла до
+systemd, тот снял `greetd` и `gnome-shell`, после чего перестал отвечать на
+D-Bus и на watchdog (`Failed to activate service 'org.freedesktop.systemd1':
+timed out`, `journald: Failed to send WATCHDOG=1`). Пользовательская сессия и
+камера при этом продолжали работать. Вывести из этого состояния можно только
+принудительно: `sync` + `echo b > /proc/sysrq-trigger`. Файловая система
+восстановилась штатно (`EXT4-fs (mmcblk2p4): recovery complete`), данные не
+пострадали. Если перезагрузка снова зависнет — сразу использовать sysrq, не
+пытаясь достучаться до systemd.
+
+## 08.12.2026, 11:00 — баг сторожа uxplay: зеркало работало только со второго раза
+
+Симптом: на холодной загрузке AirPlay-зеркало не появлялось на планшете с
+первой попытки, работало только со второй.
+
+Причина в двух местах сразу:
+1. `uxplay.service` стартует раньше, чем появляется сокет
+   `/run/user/1001/wayland-0` (на загрузке 10:51:35 против 10:51:39), поэтому
+   `waylandsink` инициализируется без композитора
+   (`gst_wl_window_ensure_fullscreen: assertion 'self' failed`) и первая сессия
+   не может создать окно.
+2. `uxplay-watchdog.py` должен ловить именно этот случай
+   (`stale_wayland()` → перезапуск), но не срабатывал никогда. Проверка статуса
+   была сделана как подстрока: `"active" in as_tim("systemctl --user is-active
+   uxplay-wifi.service")`. Служба Wi-Fi-режима не активна, команда печатает
+   `inactive`, а в этом слове есть подстрока `active` — поэтому `wifi_mode()`
+   всегда возвращала True, и сторож на каждом цикле уходил в `continue`, не
+   проверяя ничего. Такая же ошибка была в `uxplay_active()` (строки 86 и 96).
+
+Исправлено: в обеих функциях сравнение заменено на точное
+(`.strip() == "active"`). Оригинал сохранён в
+`/root/zb-backup-20261208/uxplay-watchdog.py.orig`. Проверено: сторож видит
+`stale wayland client` и сам перезапускает uxplay; `uxplay` после этого active,
+ошибок в `/tmp/uxplay.log` нет.

@@ -1,0 +1,12 @@
+[Unit]
+Description=ZB10S: минимальная частота GPU 500 МГц (ff320000.gpu)
+After=multi-user.target
+ConditionPathExists=/sys/class/devfreq/ff320000.gpu/min_freq
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 500000000 > /sys/class/devfreq/ff320000.gpu/min_freq'
+
+[Install]
+WantedBy=multi-user.target

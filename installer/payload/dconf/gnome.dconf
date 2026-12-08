@@ -1,0 +1,252 @@
+[com/github/maoschanz/drawing]
+last-active-tool='pencil'
+last-version='1.0.2'
+maximized=true
+
+[com/github/maoschanz/drawing/tools-options]
+last-active-shape='polygon'
+last-delete-replace='alpha'
+last-font-name='Sans'
+last-left-rgba=['0.8', '0.0', '0.0', '1.0']
+last-right-rgba=['1.0', '1.0', '0.0', '0.5']
+last-shape-filling='empty'
+last-size=5
+last-text-background='thin-outline'
+use-antialiasing=true
+
+[desktop/ibus/general]
+preload-engines=['xkb:ru::rus', 'xkb:us::eng']
+version='1.5.32'
+
+[org/gnome/Console]
+last-window-maximised=false
+last-window-size=(732, 480)
+
+[org/gnome/cheese]
+brightness=0.0
+burst-delay=1000
+camera='ZB10S Front Camera'
+contrast=0.99137931034482762
+hue=0.0
+photo-x-resolution=1600
+photo-y-resolution=1200
+saturation=1.0
+selected-effect='Без эффектов'
+video-x-resolution=1600
+video-y-resolution=1200
+
+[org/gnome/control-center]
+last-panel='power'
+window-state=(980, 640, true)
+
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+screen-magnifier-enabled=false
+screen-reader-enabled=false
+
+[org/gnome/desktop/a11y/keyboard]
+bouncekeys-enable=true
+
+[org/gnome/desktop/app-folders]
+folder-children=['System', 'Utilities', 'YaST', 'Pardus']
+
+[org/gnome/desktop/app-folders/folders/Pardus]
+categories=['X-Pardus-Apps']
+name='X-Pardus-Apps.directory'
+translate=true
+
+[org/gnome/desktop/app-folders/folders/System]
+apps=['nm-connection-editor.desktop', 'im-config.desktop']
+name='X-GNOME-Shell-System.directory'
+translate=true
+
+[org/gnome/desktop/app-folders/folders/Utilities]
+name='X-GNOME-Shell-Utilities.directory'
+translate=true
+
+[org/gnome/desktop/app-folders/folders/YaST]
+categories=['X-SuSE-YaST']
+name='suse-yast.directory'
+translate=true
+
+[org/gnome/desktop/background]
+color-shading-type='solid'
+picture-options='zoom'
+picture-uri='file:///usr/share/backgrounds/gnome/blobs-l.svg'
+picture-uri-dark='file:///usr/share/backgrounds/gnome/blobs-d.svg'
+primary-color='#241f31'
+secondary-color='#000000'
+
+[org/gnome/desktop/break-reminders/eyesight]
+play-sound=true
+
+[org/gnome/desktop/break-reminders/movement]
+duration-seconds=uint32 300
+interval-seconds=uint32 1800
+play-sound=true
+
+[org/gnome/desktop/input-sources]
+mru-sources=[('xkb', 'ru'), ('xkb', 'us')]
+sources=[('xkb', 'ru'), ('xkb', 'us')]
+xkb-options=['grp:alt_shift_toggle', 'compose:lwin']
+
+[org/gnome/desktop/interface]
+accent-color='green'
+clock-show-date=true
+clock-show-seconds=false
+color-scheme='prefer-dark'
+cursor-theme='Adwaita'
+enable-animations=true
+show-battery-percentage=true
+toolkit-accessibility=true
+
+[org/gnome/desktop/notifications]
+application-children=['chromium', 'org-gnome-software']
+
+[org/gnome/desktop/notifications/application/chromium]
+application-id='chromium.desktop'
+
+[org/gnome/desktop/notifications/application/org-gnome-software]
+application-id='org.gnome.Software.desktop'
+
+[org/gnome/desktop/peripherals/keyboard]
+delay=uint32 220
+numlock-state=false
+remember-numlock-state=true
+repeat-interval=uint32 20
+
+[org/gnome/desktop/peripherals/mouse]
+left-handed=false
+speed=-0.4382022471910112
+
+[org/gnome/desktop/peripherals/touchpad]
+two-finger-scrolling-enabled=true
+
+[org/gnome/desktop/screensaver]
+color-shading-type='solid'
+idle-activation-enabled=false
+lock-enabled=false
+picture-options='zoom'
+picture-uri='file:///usr/share/backgrounds/gnome/blobs-l.svg'
+primary-color='#241f31'
+secondary-color='#000000'
+
+[org/gnome/desktop/search-providers]
+sort-order=['org.gnome.Settings.desktop', 'org.gnome.Contacts.desktop', 'org.gnome.Nautilus.desktop']
+
+[org/gnome/desktop/session]
+idle-delay=uint32 0
+
+[org/gnome/desktop/sound]
+event-sounds=true
+theme-name='__custom'
+
+[org/gnome/desktop/wm/keybindings]
+switch-input-source=['<Super>space']
+switch-input-source-backward=['<Control>space']
+switch-to-workspace-2=['<Control><Alt>2']
+
+[org/gnome/desktop/wm/preferences]
+button-layout='appmenu:minimize,maximize,close'
+
+[org/gnome/evolution-data-server]
+migrated=true
+
+[org/gnome/nautilus/preferences]
+default-folder-viewer='icon-view'
+migrated-gtk-settings=true
+search-filter-time-type='last_modified'
+
+[org/gnome/nautilus/window-state]
+initial-size=(890, 380)
+maximized=false
+
+[org/gnome/nm-applet/eap/7b33f2fa-af9f-43ee-b1d2-d5d2fe9c88fd]
+ignore-ca-cert=false
+ignore-phase2-ca-cert=false
+
+[org/gnome/settings-daemon/plugins/color]
+night-light-enabled=true
+night-light-schedule-automatic=false
+
+[org/gnome/settings-daemon/plugins/media-keys]
+volume-step=10
+
+[org/gnome/settings-daemon/plugins/power]
+idle-dim=false
+power-button-action='nothing'
+sleep-inactive-ac-timeout=15
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-timeout=15
+sleep-inactive-battery-type='nothing'
+
+[org/gnome/shell]
+app-picker-layout=[{'system-config-printer.desktop': <{'position': <0>}>, 'tablet-dock.desktop': <{'position': <1>}>, 'chrome-agimnkijcaahngcdmfeangaknmldooml-Default.desktop': <{'position': <2>}>, 'org.freedesktop.MalcontentControl.desktop': <{'position': <3>}>}]
+development-tools=true
+disable-user-extensions=false
+disabled-extensions=['window-buttons@zb10s', 'zb-appdiag@local', 'zb-ws-sm@local', 'zb-diag@local']
+enabled-extensions=['zb-ws-watch@local', 'touchpad-gesture-customization@coooolapps.com', 'osk-fullwidth@zb10s', 'window-close-always@zb10s', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'just-perfection-desktop@just-perfection', 'dash-to-dock@micxgx.gmail.com']
+favorite-apps=['chromium.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Console.desktop', 'org.gnome.Screenshot.desktop', 'org.pulseaudio.pavucontrol.desktop', 'vlc.desktop', 'org.telegram.desktop.desktop']
+last-selected-power-profile='power-saver'
+welcome-dialog-last-shown-version='48.7'
+
+[org/gnome/shell/extensions/dash-to-dock]
+autohide=true
+dash-max-icon-size=48
+dock-fixed=false
+dock-position='BOTTOM'
+intellihide=true
+intellihide-mode='MAXIMIZED_WINDOWS'
+show-mounts=false
+
+[org/gnome/shell/extensions/just-perfection]
+window-preview-close-button=true
+
+[org/gnome/software]
+check-timestamp=int64 1796718812
+first-run=false
+update-notification-timestamp=int64 1796718831
+
+[org/gnome/system/location]
+enabled=false
+
+[org/gtk/gtk4/settings/file-chooser]
+show-hidden=false
+sort-directories-first=false
+
+[org/gtk/settings/color-chooser]
+custom-colors=[(0.80000000000000004, 0.0, 0.0, 1.0), (1.0, 1.0, 0.0, 0.5)]
+selected-color=(true, 0.80000000000000004, 0.0, 0.0, 1.0)
+
+[org/gtk/settings/file-chooser]
+date-format='regular'
+location-mode='path-bar'
+show-hidden=false
+show-size-column=true
+show-type-column=true
+sidebar-width=169
+sort-column='name'
+sort-directories-first=false
+sort-order='ascending'
+type-format='category'
+window-position=(0, 0)
+window-size=(1280, 721)
+
+[org/sigxcpu/feedbackd]
+profile='full'
+
+[phosh/mobi/MobileSettings]
+last-panel='features'
+
+[sm/puri/phoc]
+auto-maximize=true
+
+[sm/puri/phoc/application/mobi-phosh-mobilesettings]
+scale-to-fit=false
+
+[sm/puri/phosh]
+app-filter-mode=['adaptive']
+shell-layout='device'
+
+[sm/puri/phosh/notifications]
+wakeup-screen-urgency='critical'

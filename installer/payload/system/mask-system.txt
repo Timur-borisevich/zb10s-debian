@@ -1,0 +1,25 @@
+# Юниты, замаскированные в золотой сборке (systemctl mask).
+alsa-utils.service
+apt-daily.timer
+apt-daily-upgrade.timer
+bolt.service
+colord.service
+cryptdisks-early.service
+cryptdisks.service
+e2scrub_all.timer
+fwupd-refresh.timer
+fwupd.service
+getty@tty1.service
+hardinfo2.service
+hwclock.service
+iio-sensor-proxy.service
+lm-sensors.service
+localsearch-3.service
+man-db.timer
+ModemManager.service
+NetworkManager-wait-online.service
+saned.service
+sudo.service
+switcheroo-control.service
+systemd-networkd-wait-online.service
+x11-common.service

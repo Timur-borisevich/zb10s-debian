@@ -1,0 +1,57 @@
+# Пакеты, без которых не работают юниты и скрипты золотой сборки.
+# install.sh ставит только отсутствующие (apt-get install --no-install-recommends).
+# Полный список ручных пакетов золотой сборки — в apt-manual.txt,
+# точные версии — в dpkg-versions.txt.
+adbd
+alsa-utils
+blueman
+bluez
+brightnessctl
+cheese
+chromium
+dnsmasq
+evtest
+ffmpeg
+firmware-brcm80211
+gnome-shell-extension-dashtodock
+gnome-shell-extension-prefs
+gnome-themes-extra
+gpiod
+greetd
+grim
+gstreamer1.0-alsa
+gstreamer1.0-pulseaudio
+gstreamer1.0-tools
+i2c-tools
+iio-sensor-proxy
+iw
+libcamera-tools
+libcamera-v4l2
+libinput-tools
+lisgd
+mesa-utils
+network-manager
+network-manager-gnome
+nftables
+openssh-server
+pipewire
+pipewire-alsa
+pipewire-libcamera
+pipewire-pulse
+plymouth
+plymouth-themes
+python3
+python3-evdev
+python3-gi
+python3-uinput
+rfkill
+v4l-utils
+wireless-regdb
+wireplumber
+wlr-randr
+wmctrl
+wpasupplicant
+xdg-desktop-portal
+xdg-desktop-portal-gnome
+xdotool
+zram-tools
