@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 """Screen + UxPlay session policy for the ZB10S tablet (AirPlay second screen).
 
-Screen rules:
-  * while an AirPlay stream is active -> the screen never blanks on idle;
-    additionally a systemd-inhibit lock (--what=idle:sleep) is held for the
-    whole mirroring session, so neither the idle blanking nor system sleep
-    can kick in;
-  * when a stream ends -> the desktop comes back and the idle timer starts
-    from zero (the tablet is untouched for the whole mirroring session);
-  * otherwise -> blank after 5 min on battery, 10 min on AC (AC = mains or
-    USB charger, both are reported by different power_supply nodes);
-  * while streaming -> the screen is NEVER blanked, whatever the Mac does.
-    The UDP signal "off" (Mac display asleep, port 9777) is ignored on
-    purpose: blanking on it and refusing to unblank made the screen go dark
-    again a couple of seconds after unlocking.  The "on" signal still
-    unblanks, and the panel is never dimmed by gsd-power (idle-dim=false).
+Screen rules (08.12.2026):
+  * blank after 5 minutes without input - on battery and on AC alike, but
+    ONLY when the tablet works on its own: during an AirPlay stream the panel
+    shows the Mac's mirror, so blanking it by the idle timer makes the second
+    screen blind.  The systemd-inhibit lock (--what=idle:sleep) is held for
+    the whole mirroring session so the system cannot suspend;
+  * the UDP signal "off" (Mac displays asleep, port 9777) blanks the panel at
+    once, including during a stream, so the tablet sleeps together with the
+    Mac;
+  * the panel wakes on any touch and on the "on" signal; a lost "on" is
+    repaired by the Mac heartbeat "hb on";
+  * the panel is never dimmed by gsd-power (idle-dim=false).
 
 Blanking is owned by this guard only: GNOME's own idle-delay is pinned to 0,
 so gsd-power never blanks the panel behind our back.  Two mechanisms fighting
@@ -51,7 +49,7 @@ SIGNAL_PORT = 9777
 # Лимиты можно переопределить переменными окружения (для проверок):
 # ZB_IDLE_BATTERY / ZB_IDLE_AC в секундах.  В юните они не заданы.
 IDLE_BATTERY = int(os.environ.get("ZB_IDLE_BATTERY", "300"))
-IDLE_AC = int(os.environ.get("ZB_IDLE_AC", "600"))
+IDLE_AC = int(os.environ.get("ZB_IDLE_AC", "300"))
 POLL = 0.5               # шаг цикла (UDP-сигналы Mac)
 IDLE_POLL = 1.0          # как часто читать счётчик простоя (su + gdbus)
 TOUCH_RESET_MS = 1500
@@ -488,6 +486,12 @@ def main():
     sock.bind(("0.0.0.0", SIGNAL_PORT))
     sock.settimeout(POLL)
 
+    # Сторож стартует (перезапуск, загрузка) - экран должен быть включён:
+    # иначе погашенный до перезапуска экран остался бы тёмным до касания.
+    if is_blank():
+        unblank()
+        log("unblank (старт сторожа)")
+
     current_idle = None
     off_ignored = False
     mac_off = False        # дисплей MacBook погас -> держим экран планшета погашенным
@@ -544,11 +548,8 @@ def main():
         if data:
             msg = data.decode(errors="ignore").strip()
             if msg == "off":
-                # Дисплей MacBook погас - гасим экран планшета синхронно.
-                # Раньше сигнал полностью игнорировался (экран оставался
-                # включённым, хотя на Mac был живой AirPlay-поток).
-                # Теперь экран гаснет, но просыпается по касанию и по
-                # сигналу "on" - как на самом Mac.
+                # Дисплеи Mac погасли - гасим экран планшета синхронно,
+                # в том числе во время трансляции.
                 mac_off = True
                 off_ignored = False
                 if not is_blank():
@@ -563,28 +564,21 @@ def main():
                     last_reset = time.time()
                     reset_gnome_idle()
                     log("unblank (mac display on)")
+            elif msg == "hb on" and mac_off:
+                # Heartbeat Mac: сигнал "on" мог потеряться, и экран остался
+                # бы тёмным до конца сессии.  Восстанавливаем синхронизацию.
+                mac_off = False
+                if is_blank() and not locked():
+                    unblank()
+                    last_reset = time.time()
+                    reset_gnome_idle()
+                    log("unblank (hb: восстановлен потерянный сигнал on)")
 
         if stream:
             disable_animations()
             if locked() and not is_blank():
                 blank()
                 log("blank (экран заблокирован кнопкой питания)")
-            if is_blank() and not locked():
-                if mac_off:
-                    # Экран погашен по сигналу Mac ("дисплей MacBook спит").
-                    # Просыпается по касанию - иначе планшет остался бы
-                    # тёмным до пробуждения Mac.
-                    idle_now = read_idle(force=True)
-                    if False:  # одиночное касание не будит (07.12.2026)
-                        mac_off = False
-                        unblank()
-                        last_reset = time.time()
-                        reset_gnome_idle()
-                        log("unblank (касание при погашенном дисплее Mac)")
-                else:
-                    unblank()
-                    reset_gnome_idle()
-                    log("unblank (stream active)")
             if time.time() - last_video_check > NO_VIDEO_CHECK:
                 last_video_check = time.time()
                 if session_without_video():
@@ -595,9 +589,10 @@ def main():
                     prev_blank = is_blank()
                     continue
             was_stream = True
-            continue
-
-        if was_stream:
+            # Во время трансляции экран живёт по тем же правилам, что и без
+            # неё: гаснет по сигналу Mac и по простою, будится касанием и
+            # сигналом "on".  Поэтому падаем в общий блок ниже.
+        elif was_stream:
             was_stream = False
             off_ignored = False
             cleanup_uxplay("stream ended, closing frozen window")
@@ -645,11 +640,22 @@ def main():
         prev_blank = bl
 
         if bl:
-            if False:  # одиночное касание не будит (07.12.2026)
+            # Касание будит экран всегда: и когда он погашен по таймеру
+            # простоя, и когда погашен по сигналу "off" с Mac.
+            if woke:
                 unblank()
                 reset_gnome_idle()
-                log("unblank (user input)")
-        else:
+                last_reset = time.time()
+                if mac_off:
+                    mac_off = False
+                    log("unblank (касание при погашенном дисплее Mac)")
+                else:
+                    log("unblank (user input)")
+        elif not stream:
+            # Гасим по простою только когда планшет работает сам по себе.
+            # Во время трансляции на экране зеркало Mac, и гасить его
+            # бессмысленно: тогда экран гаснет только по сигналу "off"
+            # (дисплей Mac уснул) и просыпается по касанию или "on".
             since_reset = int((time.time() - last_reset) * 1000)
             effective = since_reset if idle is None else min(idle, since_reset)
             if effective >= limit_ms:

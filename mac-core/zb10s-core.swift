@@ -126,6 +126,52 @@ func airplayRect() -> Rect {
     return Rect(x: 599, y: 1440, w: GRID_W, h: GRID_H)
 }
 
+/// ID дисплея-планшета ZB10S (AirPlay 1280x800, не встроенный и не главный).
+func airplayDisplayID() -> CGDirectDisplayID? {
+    let main = CGMainDisplayID()
+    for (id, r) in allDisplays()
+    where id != main && CGDisplayIsBuiltin(id) == 0 && r.w == GRID_W && r.h == GRID_H {
+        return id
+    }
+    return nil
+}
+
+/// Спят ли СОБСТВЕННЫЕ дисплеи Mac.  Дисплей-планшет (AirPlay) не
+/// учитывается: пока идёт трансляция, он не спит, и прежняя проверка
+/// "спят все дисплеи" никогда не отправляла "off" - экран планшета
+/// не гас вместе с Mac.  Теперь гаснет синхронно.
+func ownDisplaysAsleep() -> Bool {
+    let air = airplayDisplayID()
+    let own = allDisplays().map { $0.0 }.filter { $0 != air }
+    if own.isEmpty {
+        // Спящий дисплей НЕ попадает в активный список.  Если список пуст -
+        // спят все дисплеи Mac (и AirPlay-планшет тоже).  Раньше здесь
+        // возвращалось false, и сигнал "off" не уходил никогда.
+        return true
+    }
+    return own.allSatisfy { CGDisplayIsAsleep($0) != 0 }
+}
+
+/// Секунды с последнего события ввода в системе (мышь, клавиатура, тач).
+func systemIdleSeconds() -> TimeInterval {
+    return CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .null)
+}
+
+/// Усыпить дисплей Mac принудительно.  macOS этого не делает, пока
+/// подключён AirPlay-экран: AirPlayUIAgent держит PreventUserIdleDisplaySleep
+/// ("disable user idle display sleep for AirPlay screen"), поэтому свой
+/// дисплей горит вечно, а вместе с ним и планшет.
+func requestDisplaySleep() {
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+    task.arguments = ["displaysleepnow"]
+    do {
+        try task.run()
+    } catch {
+        log.write("не удалось усыпить дисплей: \(error)")
+    }
+}
+
 // MARK: - модули дисплея и пробуждения
 
 /// IP планшета в Wi-Fi сети: планшет сообщает его в ответ на heartbeat.
@@ -282,6 +328,16 @@ func heartbeat() {
     if let ip = tabletIP() {
         send("hb", host: ip, port: GUARD_PORT)
     }
+    // Страховка экрана: если сигнал "on" потерялся, сторож планшета
+    // восстановит синхронизацию по этому heartbeat.  "off" не дублируем:
+    // погасший по таймеру простоя экран не должен зажигаться обратно.
+    if !ownDisplaysAsleep() {
+        send("hb on", host: USB_HOST, port: SCREEN_PORT)
+        sendBroadcast("hb on", host: WIFI_BROADCAST, port: SCREEN_PORT)
+        if let ip = tabletIP() {
+            send("hb on", host: ip, port: SCREEN_PORT)
+        }
+    }
 }
 
 func startReplyListener() {
@@ -346,30 +402,41 @@ func startDisplayAndWake() {
 /// NSWorkspace.screensDidSleepNotification и screensDidWakeNotification у этого
 /// LSUIElement-приложения не срабатывают (проверено: два цикла сна/пробуждения,
 /// ноль записей в журнале), поэтому состояние читаем сами раз в секунду через
-/// CGDisplayIsAsleep.  Когда все дисплеи спят, список активных дисплеев пуст.
+/// CGDisplayIsAsleep.  Учитываются только собственные дисплеи Mac:
+/// дисплей-планшет (AirPlay) исключён, иначе во время трансляции
+/// сигнал "off" не уходил бы никогда.
 var displaysAsleep = false
+/// Гасить дисплей Mac по простоу через столько секунд без ввода
+/// (столько же, сколько pmset displaysleep 5).
+/// ZB_IDLE_SLEEP=0 - принудительное гашение ВЫКЛЮЧЕНО: тогда экран
+/// планшета гаснет по своему таймеру, а Mac и поток AirPlay живы.
+let IDLE_SLEEP = Int(ProcessInfo.processInfo.environment["ZB_IDLE_SLEEP"] ?? "") ?? 300
 
 func startDisplaySleepWatcher() {
     DispatchQueue.global(qos: .utility).async {
+        var sleepRequested = false
         while true {
-            var count: UInt32 = 0
-            CGGetActiveDisplayList(0, nil, &count)
-            var asleep = false
-            if count == 0 {
-                asleep = true
-            } else {
-                var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-                CGGetActiveDisplayList(count, &ids, &count)
-                asleep = ids.allSatisfy { CGDisplayIsAsleep($0) != 0 }
+            let asleep = ownDisplaysAsleep()
+            let idle = systemIdleSeconds()
+
+            // Пока подключён AirPlay-экран, macOS не гасит свой дисплей по
+            // простою.  Гасим сами - тогда Mac и планшет засыпают вместе.
+            let forceSleep = ProcessInfo.processInfo.environment["ZB_FORCE_SLEEP"] == "1"
+            if IDLE_SLEEP > 0 && !asleep && !sleepRequested && idle >= Double(IDLE_SLEEP)
+                && (forceSleep || airplayDisplayID() != nil) {
+                log.write("простой \(Int(idle)) с - гашу дисплей Mac (AirPlay не даёт macOS сделать это самому)")
+                requestDisplaySleep()
+                sleepRequested = true
             }
+            if idle < 60 { sleepRequested = false }
 
             if asleep != displaysAsleep {
                 displaysAsleep = asleep
                 if asleep {
-                    log.write("дисплеи уснули -> off")
+                    log.write("дисплеи Mac уснули -> off")
                     broadcast("off")
                 } else {
-                    log.write("дисплеи проснулись -> on")
+                    log.write("дисплеи Mac проснулись -> on")
                     broadcast("on")
                     checkUsbAfterWake()
                 }
@@ -709,7 +776,7 @@ startAudioWatcher()
 if noBroadcast {
     log.write("РЕЖИМ --no-broadcast: на планшет ничего не отправляется")
 } else {
-    broadcast(CGDisplayIsAsleep(CGMainDisplayID()) != 0 ? "off" : "on")
+    broadcast(ownDisplaysAsleep() ? "off" : "on")
     heartbeat()
 }
 
