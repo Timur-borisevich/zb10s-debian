@@ -42,6 +42,11 @@ echo "пользователь: $ZB_USER (uid $ZB_UID, home $ZB_HOME)"
 
 # 1) iptables (legacy).  В ядре этой сборки нет CONFIG_NF_TABLES, поэтому
 #    nftables не работает, а legacy iptables (CONFIG_IP_NF_IPTABLES=y) - да.
+# «Транслятор» в шторке открывает GNOME Network Displays (Miracast/Chromecast).
+if ! dpkg -s gnome-network-displays >/dev/null 2>&1; then
+    echo "ставлю gnome-network-displays ..."
+    DEBIAN_FRONTEND=noninteractive apt-get install -y gnome-network-displays
+fi
 if [ ! -x /usr/sbin/iptables-legacy ]; then
     echo "ставлю iptables ..."
     DEBIAN_FRONTEND=noninteractive apt-get install -y iptables
@@ -109,6 +114,6 @@ runuser -u "$ZB_USER" -- env HOME="$ZB_HOME" \
     *) gsettings set org.gnome.shell enabled-extensions "${cur%]}, \x27zb-cast-toggle@zb10s\x27]" ;; esac' || true
 
 echo
-echo "Готово.  После повторного входа в шторке появится «Трансляция Wi-Fi»."
+echo "Готово.  После повторного входа в шторке появятся «Приёмник Wi-Fi» и «Транслятор»."
 echo "Проверка:  sudo /usr/local/sbin/zb-airplay-wifi-only.sh status"
 echo "           ~/.local/bin/zb-airplay-wifi.sh --status"

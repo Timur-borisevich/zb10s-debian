@@ -1,7 +1,7 @@
 {
   "uuid": "zb-cast-toggle@zb10s",
-  "name": "ZB10S: трансляция по Wi-Fi",
-  "description": "Переключатель в быстрых настройках: приём трансляции по Wi-Fi (AirPlay «ZB10S WiFi») или по кабелю USB.",
+  "name": "ZB10S: приёмник и транслятор",
+  "description": "Кнопки в быстрых настройках: «Приёмник Wi-Fi» (AirPlay «ZB10S WiFi» или кабель USB) и «Транслятор» (экран планшета на ТВ через GNOME Network Displays).",
   "shell-version": ["48"],
-  "version": 1
+  "version": 2
 }
