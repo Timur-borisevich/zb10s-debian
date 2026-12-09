@@ -50,8 +50,8 @@ fi
 # 2) системные файлы
 install -m 755 "$SRC/zb-airplay-wifi-only.sh" /usr/local/sbin/zb-airplay-wifi-only.sh
 install -m 644 "$SRC/zb-airplay-wifi-only.service" /etc/systemd/system/zb-airplay-wifi-only.service
-# в правиле polkit имя пользователя - либо реальное (Tim), либо плейсхолдер
-sed -e "s/\"Tim\"/\"$ZB_USER\"/" -e "s/\"zbuser\"/\"$ZB_USER\"/" \
+# в правиле polkit имя пользователя - либо реальное, либо плейсхолдер
+sed -e "s/\"zbuser\"/\"$ZB_USER\"/" \
     "$SRC/50-zb-airplay-wifi.rules" > /etc/polkit-1/rules.d/50-zb-airplay-wifi.rules
 chmod 644 /etc/polkit-1/rules.d/50-zb-airplay-wifi.rules
 
