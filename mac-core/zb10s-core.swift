@@ -137,6 +137,58 @@ final class AudioKeeper {
               let v = cf?.takeRetainedValue() else { return "" }
         return v as String
     }
+    private func maker(_ id: AudioDeviceID) -> String {
+        var a = addr(kAudioObjectPropertyManufacturer)
+        var cf: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard id != 0, AudioObjectGetPropertyData(AudioObjectID(id), &a, 0, nil, &size, &cf) == noErr,
+              let v = cf?.takeRetainedValue() else { return "" }
+        return v as String
+    }
+    /// Устройство планшета: AirPlay-вывод «ZB10S» или USB-микрофон гаджета
+    /// (производитель ZB10S, имя «Capture Inactive/Active»).
+    private func isTablet(_ id: AudioDeviceID) -> Bool {
+        name(id).contains("ZB10S") || maker(id) == "ZB10S"
+    }
+    private func hasInput(_ id: AudioDeviceID) -> Bool {
+        var a = addr(kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyScopeInput)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(id), &a, 0, nil, &size) == noErr, size > 0 else { return false }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(AudioObjectID(id), &a, 0, nil, &size, raw) == noErr else { return false }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) } > 0
+    }
+    private var lastIn = "", lastOut = ""
+    private let inFile = HOME + "/Library/Logs/zb10s-core.audio-in"
+    /// Микрофон: macOS может сама сделать входом по умолчанию микрофон
+    /// планшета (например, когда USB-гаджет переподключился).  Возвращаем
+    /// последний вход, который не планшет.  Файл ZB10S/tablet-mic - не мешать.
+    private func tickInput() {
+        var a = addr(kAudioHardwarePropertyDefaultInputDevice)
+        var cur: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &cur) == noErr else { return }
+        let n = name(cur)
+        if n != lastIn { log.write("звук: вход по умолчанию '\(n)'"); lastIn = n }
+        if !isTablet(cur) {
+            if !n.isEmpty && (try? String(contentsOfFile: inFile, encoding: .utf8)) != n {
+                try? n.write(toFile: inFile, atomically: true, encoding: .utf8)
+            }
+            return
+        }
+        if FileManager.default.fileExists(atPath: SUPPORT_DIR + "/tablet-mic") { return }
+        let pref = try? String(contentsOfFile: inFile, encoding: .utf8)
+        let ins = devices().filter { hasInput($0) && alive($0) && !isTablet($0) }
+        guard let t = ins.first(where: { name($0) == pref }) ?? ins.first else { return }
+        var v = t
+        let ok = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil,
+                                            UInt32(MemoryLayout<AudioDeviceID>.size), &v) == noErr
+        log.write(ok ? "звук: вход возвращён на '\(name(t))' (macOS выбрала микрофон планшета '\(n)')"
+                     : "звук: не удалось вернуть вход на '\(name(t))'")
+    }
+
     private func alive(_ id: AudioDeviceID) -> Bool {
         var a = addr(kAudioDevicePropertyDeviceIsAlive)
         var v: UInt32 = 0
@@ -161,9 +213,11 @@ final class AudioKeeper {
     }
 
     func tick() {
-        if FileManager.default.fileExists(atPath: SUPPORT_DIR + "/airplay-audio") { return }
+        tickInput()
         let def = defaultOutput()
         let defName = name(def)
+        if defName != lastOut { log.write("звук: вывод по умолчанию '\(defName)'"); lastOut = defName }
+        if FileManager.default.fileExists(atPath: SUPPORT_DIR + "/airplay-audio") { return }
         let isZB = defName.contains("ZB10S")
         if !defName.isEmpty && !isZB && alive(def) {
             let saved = (try? String(contentsOfFile: stateFile, encoding: .utf8))?
@@ -186,7 +240,8 @@ final class AudioKeeper {
     }
 
     func start() {
-        for sel in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
+        for sel in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice,
+                    kAudioHardwarePropertyDevices] {
             var a = addr(sel)
             AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, q) { [weak self] _, _ in
                 // macOS переключает вывод на ZB10S чуть позже появления устройства
