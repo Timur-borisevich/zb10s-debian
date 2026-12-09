@@ -1,0 +1,10 @@
+[Unit]
+Description=ZB10S: Miracast через Wi-Fi Direct (Android -> AirShow)
+After=wpa_supplicant.service NetworkManager.service
+Requires=wpa_supplicant.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/zb-miracast-p2p.py
+Restart=on-failure
+RestartSec=5

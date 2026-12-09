@@ -1322,6 +1322,10 @@ final class Core {
         guardOut.send("hb")
         linkOut.send("Q")
         every(15, 15) { guardOut.send("hb") }
+        // 10.12.2026: heartbeat экранному сторожу - пока Mac на связи, экран
+        // планшета гаснет только вместе с дисплеями Mac (и в режиме KVM, и
+        // при трансляции), а не по своему таймеру простоя.
+        every(5, 5) { screenOut.send(self.displaysAsleep ? "hb off" : "hb on") }
         every(1) { self.displayTick() }
         every(3, 0.5) { linkOut.send("S " + self.stats.snapshot()) }
         triangleSetup()

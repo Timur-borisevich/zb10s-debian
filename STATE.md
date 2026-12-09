@@ -3,6 +3,26 @@
 > Этот раздел — актуальная картина. Всё, что ниже, — история; где она
 > противоречит этому разделу, верен этот раздел.
 
+* **Приём с Android: Miracast, DLNA, Google Cast (AirShow).** Кнопка «Приёмник
+  Wi-Fi» вместе с AirPlay запускает AirShow (`airshow.service`, пользовательская)
+  и `zb-miracast-p2p.service` (Wi-Fi Direct). Всё в `miracast/`, установка
+  `sh install-miracast.sh` (собирает AirShow с правками `airshow-*.py`).
+  - Miracast с Honor: работает, видео mppvideodec → waylandsink на весь экран,
+    звук синхронен, задержка снижена (tsdemux 100 мс, jitterbuffer 60 мс).
+    NetworkManager 1.52 сам снимает чужую P2P-группу: пока служба работает,
+    его D-Bus `RemoveInterface` к wpa_supplicant запрещён
+    (`/etc/dbus-1/system.d/zz-zb-miracast-deny.conf`, снимается при остановке).
+  - DLNA: работает для 8-битного видео (до 4K, кадр уменьшается RGA до 1080p).
+    4K HDR HEVC 10 бит с телефонов не идёт: RGA RK3562 не переводит 10 бит,
+    waylandsink его не берёт.
+  - Google Cast на приём: только старые клиенты (Steam на Mac). Android и
+    свежий Chrome отвергают подпись AirShow - обойти нельзя.
+  - Huawei Cast+ нет; управления касанием (UIBC) нет.
+* **Сон экрана следует за Mac.** Ядро шлёт сторожу экрана `hb on`/`hb off`
+  каждые 5 с; пока Mac на связи (сигнал свежее 20 с), планшет гаснет и
+  просыпается только вместе с дисплеями Mac (KVM и трансляция), без своего
+  таймера простоя. Окно видео AirShow тоже считается трансляцией.
+
 * **Wi-Fi-трансляция: AWDL и кнопки в шторке.** Микрофризы AirPlay по Wi-Fi шли
   от AWDL Mac (пики 100-200 мс каждые 6-7 с; у планшета к роутеру пиков нет).
   Служба `com.zb10s.awdl` (mac-core/awdl, ставится `sudo sh install-awdl.sh`)

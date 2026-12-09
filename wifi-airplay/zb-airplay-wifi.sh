@@ -63,6 +63,12 @@ start() {
     sys start "$WIFI_UNIT"
     sleep 2
     if [ "$(state)" = "active" ]; then
+        # 10.12.2026: вместе с AirPlay - приём с Android и компьютеров:
+        # AirShow (Miracast, Google Cast, DLNA) и служба Wi-Fi Direct.
+        if [ -x /usr/local/lib/zb10s/airshow ]; then
+            sys start airshow.service || echo "ВНИМАНИЕ: AirShow не запустился"
+            sysroot start zb-miracast-p2p.service || echo "ВНИМАНИЕ: Miracast (Wi-Fi Direct) не запустился"
+        fi
         echo "Готово: в списке AirPlay на Mac должно появиться устройство \"ZB10S WiFi\"."
     else
         echo "ОШИБКА: $WIFI_UNIT не запустился, смотри journalctl --user -u $WIFI_UNIT"
@@ -73,6 +79,8 @@ start() {
 }
 
 stop() {
+    sysroot stop zb-miracast-p2p.service 2>/dev/null || true
+    sys stop airshow.service 2>/dev/null || true
     if [ "$(state)" = "active" ]; then
         echo "Останавливаю Wi-Fi-приёмник ..."
         sys stop "$WIFI_UNIT"
@@ -110,7 +118,7 @@ case "${1:-}" in
             notify network-wired "AirPlay по USB" "Wi-Fi-приёмник остановлен, работает «ZB10S» по кабелю."
         else
             if start; then
-                notify network-wireless "AirPlay по Wi-Fi" "На Mac выберите «ZB10S WiFi». Снова нажмите значок, чтобы вернуть USB."
+                notify network-wireless "Приёмник Wi-Fi включён" "Mac: AirPlay «ZB10S WiFi». Android: «Беспроводная проекция» → ZB10S. Chrome: Трансляция."
             else
                 notify dialog-error "AirPlay по Wi-Fi" "Wi-Fi-приёмник не запустился, вернул USB."
                 exit 1

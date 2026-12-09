@@ -233,7 +233,10 @@ function procIsUxplay(pid) {
         if (!ok)
             return false;
         const s = new TextDecoder('utf-8').decode(bytes).toLowerCase();
-        return s.includes('uxplay');
+        // 10.12.2026: окно видео AirShow (Miracast с Android, Google Cast,
+        // DLNA) - такое же зеркало, как uxplay: waylandsink-поверхность
+        // процесса airshow (окно Qt у него скрыто, --hidden).
+        return s.includes('uxplay') || s.includes('/airshow');
     } catch (e) {
         return false;
     }
@@ -243,7 +246,7 @@ function windowIsUxplay(w) {
     try {
         const title = (w.get_title() || '').toLowerCase();
         const cls = (w.get_wm_class() || '').toLowerCase();
-        if (title.includes('uxplay') || cls.includes('uxplay'))
+        if (title.includes('uxplay') || cls.includes('uxplay') || cls === 'airshow')
             return true;
     } catch (e) {
         /* ignore */

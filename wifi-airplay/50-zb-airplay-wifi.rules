@@ -1,9 +1,11 @@
 // Разрешает пользователю zbuser запускать и останавливать юнит, который
-// запрещает AirPlay на USB-линке (приложение "ZB10S WiFi").
+// запрещает AirPlay на USB-линке, и службу Miracast через Wi-Fi Direct
+// (кнопка «Приёмник Wi-Fi» в шторке).
 polkit.addRule(function (action, subject) {
     if (action.id === "org.freedesktop.systemd1.manage-units" &&
         subject.user === "zbuser" &&
-        action.lookup("unit") === "zb-airplay-wifi-only.service" &&
+        (action.lookup("unit") === "zb-airplay-wifi-only.service" ||
+         action.lookup("unit") === "zb-miracast-p2p.service") &&
         (action.lookup("verb") === "start" || action.lookup("verb") === "stop")) {
         return polkit.Result.YES;
     }

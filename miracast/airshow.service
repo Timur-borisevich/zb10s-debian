@@ -1,0 +1,16 @@
+[Unit]
+Description=AirShow (ZB10S): приём Miracast, Google Cast, DLNA
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/run/user/1001
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=QT_QPA_PLATFORM=wayland
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus
+# AirPlay принимает uxplay; видео - прямо в waylandsink (mppvideodec)
+Environment=AIRSHOW_NO_AIRPLAY=1
+Environment=AIRSHOW_WAYLANDSINK=1
+ExecStart=/usr/local/lib/zb10s/airshow --no-beacon --hidden
+Restart=on-failure
+RestartSec=3
