@@ -1,0 +1,9 @@
+[Unit]
+Description=ZB10S: сигнал шелла "сейчас заберу экран" -> погасить Plymouth
+
+[Path]
+PathExists=/run/user/1001/zb-shell-starting
+Unit=zb-plymouth-handoff.service
+
+[Install]
+WantedBy=multi-user.target

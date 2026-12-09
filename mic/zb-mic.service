@@ -1,0 +1,17 @@
+[Unit]
+Description=ZB10S микрофон -> USB (UAC2) для Mac, шумодав RNNoise, по требованию
+After=sound.target usb-gadget.service
+
+[Service]
+Type=simple
+User=zbuser
+Group=audio
+Environment=XDG_RUNTIME_DIR=/run/user/1001
+ExecStart=/usr/local/bin/zb-mic
+Restart=always
+RestartSec=2
+Nice=-10
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

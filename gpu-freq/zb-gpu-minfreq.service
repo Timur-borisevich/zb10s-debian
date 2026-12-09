@@ -1,12 +1,16 @@
 [Unit]
-Description=ZB10S: минимальная частота GPU 500 МГц (ff320000.gpu)
+Description=ZB10S: частота GPU 500-600 МГц (ff320000.gpu)
 After=multi-user.target
 ConditionPathExists=/sys/class/devfreq/ff320000.gpu/min_freq
 
+# 09.12.2026: на 700 МГц тёплый Mali-G52 (panfrost) ловил page fault /
+# JOB_BUS_FAULT / sched timeout - в YouTube зелёные полосы и артефакты.
+# С потолком 600 МГц за то же воспроизведение ошибок 0.  Порядок важен:
+# сначала max (700 -> 600), потом min.
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'echo 500000000 > /sys/class/devfreq/ff320000.gpu/min_freq'
+ExecStart=/bin/sh -c 'D=/sys/class/devfreq/ff320000.gpu; echo 600000000 > $D/max_freq; echo 500000000 > $D/min_freq'
 
 [Install]
 WantedBy=multi-user.target

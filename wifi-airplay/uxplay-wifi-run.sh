@@ -7,12 +7,14 @@
 #   порты те же legacy (-p): основной экземпляр на время работы этого
 #   приложения ОСТАНОВЛЕН (см. uxplay-wifi.service), поэтому конфликта
 #   по портам и двум полноэкранным окнам нет.
-# Видео-настройки (mppvideodec, waylandsink sync=false, -fs) те же, что у
-# основного приёмника.
+# Видео (09.12.2026): в отличие от кабельного приёмника - 30 к/с и показ по
+# меткам времени (без -vsync no и sync=false).  RTT по Wi-Fi до 60-114 мс в
+# пиках: без буфера каждый пик был виден как рывок.  Задержка чуть больше,
+# зато плавно.  Бэкап прежнего: /root/zb10s-golden/uxplay-wifi-run.sh.bak-20261209
 export XDG_RUNTIME_DIR=/run/user/1001
 export WAYLAND_DISPLAY=wayland-0
 export GDK_BACKEND=wayland
 exec /usr/bin/stdbuf -oL -eL /usr/bin/uxplay -d -n "ZB10S WiFi" -nh -p \
     -m 02:5A:42:31:30:54 \
-    -s 1280x800@60 -fps 60 -FPSdata \
-    -nofreeze -fs -as 0 -vsync no -vd mppvideodec -vc videoconvert -vs "waylandsink sync=false" >> /tmp/uxplay-wifi.log 2>&1
+    -s 1280x800@30 -fps 30 -FPSdata \
+    -nofreeze -fs -as 0 -vd mppvideodec -vc videoconvert -vs waylandsink >> /tmp/uxplay-wifi.log 2>&1

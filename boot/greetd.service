@@ -1,0 +1,25 @@
+# ZB10S: полная копия штатного greetd.service БЕЗ After=plymouth-quit-wait.
+# greetd стартует, пока Plymouth ещё анимирует. Plymouth гасит
+# zb-plymouth-handoff.service по сигналу из org.gnome.Shell@wayland
+# (ExecStartPre), т.е. за доли секунды до того, как Mutter заберёт KMS.
+# Страховка: plymouth-quit.service ждёт до 30 с и гасит сам.
+[Unit]
+Description=Greeter daemon
+After=systemd-user-sessions.service plymouth-start.service
+After=getty@tty7.service
+Conflicts=getty@tty7.service
+
+[Service]
+Type=simple
+ExecStart=greetd
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=8s
+KeyringMode=shared
+Restart=always
+RestartSec=1
+StartLimitBurst=5
+StartLimitInterval=30
+
+[Install]
+Alias=display-manager.service

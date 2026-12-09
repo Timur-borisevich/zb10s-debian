@@ -1,0 +1,14 @@
+[Unit]
+Description=Скрыть сырые видеоустройства rkcif/rkisp (в Cheese остаются две чистые камеры)
+After=systemd-udev-trigger.service systemd-modules-load.service rkcif-late-bind.service
+Before=zbcam-stream.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# ждём обработки событий udev здесь, не блокируя sysinit.target
+ExecStartPre=-/bin/udevadm settle -t 5
+ExecStart=/usr/local/bin/zb-hide-raw-video.sh
+
+[Install]
+WantedBy=multi-user.target

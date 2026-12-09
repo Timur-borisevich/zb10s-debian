@@ -1,0 +1,12 @@
+[Unit]
+Description=Persistent Virtual Keyboard for Wayland Seat
+After=systemd-udev-trigger.service local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/rk-virtual-keyboard.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -14,9 +14,11 @@
     <true/>
     <key>ProcessType</key>
     <string>Interactive</string>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
     <key>StandardOutPath</key>
     <string>/Users/zbuser/Library/Logs/zb10s-core.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/zbuser/Library/Logs/zb10s-core.err</string>
+    <string>/Users/zbuser/Library/Logs/zb10s-core.log</string>
 </dict>
 </plist>

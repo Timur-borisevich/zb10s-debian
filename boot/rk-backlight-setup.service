@@ -1,0 +1,11 @@
+[Unit]
+Description=Fix backlight permissions for desktop control
+After=systemd-udev-trigger.service local-fs.target
+
+[Service]
+ExecStartPre=-/bin/udevadm settle -t 3
+Type=oneshot
+ExecStart=/usr/local/sbin/rk-backlight-setup.sh
+
+[Install]
+WantedBy=multi-user.target

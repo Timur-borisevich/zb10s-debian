@@ -1,0 +1,68 @@
+# Флаги Chromium для планшета ZB10S (Rockchip RK3562, 4x A53, 3 ГБ RAM).
+# Файл подхватывается лаунчером /usr/bin/chromium (Debian) автоматически:
+#   for file in /etc/chromium.d/*; do . $file; done
+#
+# 1) ВИДЕО ДЕКОДИРУЕТСЯ АППАРАТНО (VA-API -> rockchip_drv_video.so -> MPP).
+#    До 09.12.2026 было выключено из-за зелёных полос; на Chromium 156
+#    проверено заново - картинка чистая.  Композитинг на GPU (Panfrost):
+#    без него VA-API не включается вовсе.
+# 2) Лимиты памяти под 3 ГБ RAM.
+# 3) Расширение zb-h264only: YouTube отдаёт лёгкий H.264 вместо VP9/AV1
+#    и не поднимает качество выше 720p.
+CHROMIUM_FLAGS="${CHROMIUM_FLAGS:-}"
+export CHROMIUM_FLAGS
+
+# --- видео: аппаратное декодирование ---
+# Откат к программному: вернуть --disable-accelerated-video-decode
+# (бэкап прежнего файла: /root/zb10s-golden/00-zb-h264.bak-20261209).
+# Замер 09.12.2026, 1080p H.264 с B-кадрами: CPU 45% против 71%,
+# потеряно 12 кадров из 1481 против 144; картинка чистая (снимки kmsgrab).
+# 09.12.2026, 17:40: ОТКАТ на программное декодирование.  Под нагрузкой
+# (камера + MPP-энкодер, мало памяти) VA-API rockchip/MPP выдавал
+# «vaEndPicture failed: internal decoding error», GPU-процесс Chromium
+# падал (exit 11), Panfrost ловил page fault, а в YouTube шли зелёные
+# полосы и артефакты.  GPU-композитинг оставлен включённым.
+# Вернуть аппаратное: строку ниже раскомментировать, --disable-... убрать.
+#export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-features=VaapiVideoDecoder,VaapiVideoDecoderLinuxGL,AcceleratedVideoDecodeLinuxGL"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-accelerated-video-decode"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ignore-gpu-blocklist"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-features=ZeroCopyVideoCapture,MediaRouter,DisableLoadExtensionCommandLineSwitch"
+
+# Кадры видео без GPU memory buffer: так Panfrost не получает YUV-слой
+# напрямую (раньше давал артефакты), декодер отдаёт кадры через копию.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-gpu-memory-buffer-video-frames"
+# --disable-gpu-compositing убран 09.12.2026: он выключал аппаратное видео
+# (VA-API не включался) и заставлял CPU композитить каждую страницу.
+
+# --- лимиты под 3 ГБ RAM ---
+# --renderer-process-limit=2 УБРАН: при открытии новых вкладок Chromium
+# выгружал фоновый процесс расширения zb-h264only, и расширение слетало
+# (YouTube снова включал 1080p/VP9). Лимит памяти держим через
+# --js-flags=--max-old-space-size и кэши.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --js-flags=--max-old-space-size=512"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disk-cache-size=134217728"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --media-cache-size=134217728"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --disable-background-networking"
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --load-extension=/home/zbuser/.local/share/chromium-ext/zb-h264only"
+
+# GNOME 48 на ZB10S - чистый Wayland, Xwayland не запускается, поэтому
+# Chromium по умолчанию лезет в X11 и падает с "Missing X server or $DISPLAY".
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland"
+
+# TMPDIR: если переменная пустая или указывает на несуществующий каталог
+# (/data/local/tmp в окружении adb), Chromium не создаёт каталог сокета
+# и не стартует вообще ("Failed to create socket directory").
+if [ -z "${TMPDIR:-}" ] || [ ! -w "${TMPDIR:-/nonexistent}" ]; then
+    export TMPDIR=/tmp
+fi
+
+# Экранная клавиатура: без --enable-wayland-ime Chromium не сообщает GNOME о
+# фокусе в поле (text-input-v3), и zb-ipad-gestures не может открыть
+# клавиатуру по тапу. Версия 3 протокола - та, что поддерживает mutter.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-wayland-ime --wayland-text-input-version=3"
+
+# Мобильный User-Agent держим ОТДЕЛЬНО от CHROMIUM_FLAGS: в /usr/bin/chromium
+# переменная раскрывается БЕЗ кавычек (exec ... $CHROMIUM_FLAGS "$@"), и UA
+# с пробелами развалился бы на много аргументов. Применяет его обёртка
+# /home/zbuser/.local/bin/chromium-pwcam - это и есть ярлык в доке.
+export CHROMIUM_USER_AGENT="Mozilla/5.0 (Linux; Android 14; ZB10S) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"

@@ -790,11 +790,51 @@ if [ -f /etc/systemd/user/zb-autorotate.service ]; then
     su - zbuser -c 'XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus systemctl --user enable --now zb-autorotate.service' 2>/dev/null
     log "включён zb-autorotate.service (автоповорот экрана)"
 fi
-# 7c-3) Жесты от краёв (пользовательский юнит).
-if [ -f /home/zbuser/.config/systemd/user/zb-lisgd.service ]; then
-    su - zbuser -c 'XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus systemctl --user enable --now zb-lisgd.service' 2>/dev/null
-    log "включён zb-lisgd.service (жесты от краёв)"
+# 7c-3) Жесты от краёв: с 09.12.2026 - расширение GNOME zb-ipad-gestures
+#        (как на iPad), lisgd убран.  Старые снимки ещё содержат zb-lisgd -
+#        выключаем и удаляем его, расширение ставим из сборки.
+su - zbuser -c 'XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus systemctl --user disable --now zb-lisgd.service' 2>/dev/null
+rm -f /home/zbuser/.config/systemd/user/zb-lisgd.service \
+      /home/zbuser/.config/systemd/user/default.target.wants/zb-lisgd.service \
+      /usr/local/bin/zb-lisgd
+IPAD_SRC="$(cd "$(dirname "$0")" && pwd)/screen-control/zb-ipad-gestures@zb10s"
+IPAD_DST=/home/zbuser/.local/share/gnome-shell/extensions/zb-ipad-gestures@zb10s
+if [ -f "$IPAD_SRC/extension.js" ]; then
+    mkdir -p "$IPAD_DST"
+    cp "$IPAD_SRC/extension.js" "$IPAD_SRC/metadata.json" "$IPAD_DST/"
+    chown -R zbuser:zbuser "$IPAD_DST"
+    L=$(su - zbuser -c 'XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus gsettings get org.gnome.shell enabled-extensions')
+    case "$L" in
+        *zb-ipad-gestures@zb10s*) ;;
+        *) L=$(echo "$L" | sed "s/]\$/, 'zb-ipad-gestures@zb10s']/")
+           su - zbuser -c "XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus gsettings set org.gnome.shell enabled-extensions \"$L\"" ;;
+    esac
+    log "жесты как на iPad: zb-ipad-gestures (действует после входа в сессию)"
 fi
+# Столы статичные: стол 0 - зеркало AirPlay, 1 - Linux. Системный
+# 00_org.gnome.shell.gschema.override для XDG_CURRENT_DESKTOP=GNOME включает
+# динамические столы, и GNOME удалял пустой стол 0, как только с него уходили.
+su - zbuser -c "XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus XDG_CURRENT_DESKTOP=GNOME gsettings set org.gnome.mutter dynamic-workspaces false" \
+    && log "рабочие столы: статичные" || log "ВНИМАНИЕ: не удалось выключить динамические столы"
+# «Повторные нажатия» (bounce keys) были включены: GNOME глотал повторное
+# нажатие той же клавиши в течение 300 мс - клавиатура Mac «тупила».
+su - zbuser -c "XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus XDG_CURRENT_DESKTOP=GNOME gsettings set org.gnome.desktop.a11y.keyboard bouncekeys-enable false" \
+    && log "клавиатура: bounce keys выключены" || log "ВНИМАНИЕ: не удалось выключить bounce keys"
+# Сочетания клавиш как на Mac (⌘ приходит с Mac как Super, ⌥ как Alt):
+# Ctrl+←/→ - столы, Ctrl+↑ и ⌘+пробел - обзор (Mission Control/Spotlight),
+# Ctrl+пробел - раскладка, ⌘Q - закрыть, ⌘M/⌘H - свернуть, ⌘⇧3/4/5 - снимки.
+su - zbuser -c 'export XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus XDG_CURRENT_DESKTOP=GNOME
+W=org.gnome.desktop.wm.keybindings; SH=org.gnome.shell.keybindings
+gsettings set $W switch-to-workspace-left  "[\"<Control>Left\", \"<Super>Page_Up\", \"<Super><Alt>Left\", \"<Control><Alt>Left\"]" &&
+gsettings set $W switch-to-workspace-right "[\"<Control>Right\", \"<Super>Page_Down\", \"<Super><Alt>Right\", \"<Control><Alt>Right\"]" &&
+gsettings set $W switch-input-source "[\"<Control>space\"]" &&
+gsettings set $W switch-input-source-backward "[\"<Control><Alt>space\"]" &&
+gsettings set $W close "[\"<Alt>F4\", \"<Super>q\"]" &&
+gsettings set $W minimize "[\"<Super>h\", \"<Super>m\"]" &&
+gsettings set $SH toggle-overview "[\"<Control>Up\", \"<Super>space\"]" &&
+gsettings set $SH screenshot "[\"<Shift>Print\", \"<Shift><Super>3\"]" &&
+gsettings set $SH show-screenshot-ui "[\"Print\", \"<Shift><Super>4\", \"<Shift><Super>5\"]"' \
+    && log "клавиатура: сочетания как на Mac" || log "ВНИМАНИЕ: не удалось задать сочетания клавиш"
 
 # 7d) Watchdog uxplay: перезапускает клиент, если GNOME Shell пересоздал
 #     сокет /run/user/1001/wayland-0 (uxplay держит мёртвый сокет -> окно

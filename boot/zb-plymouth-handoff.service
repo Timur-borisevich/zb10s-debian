@@ -1,0 +1,8 @@
+[Unit]
+Description=ZB10S: передать экран от Plymouth к GNOME Shell
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/plymouth quit --retain-splash
+ExecStartPost=-/bin/rm -f /run/user/1001/zb-shell-starting
+TimeoutSec=10

@@ -1,9 +1,0 @@
-# ZB10S: гасить микрофонный мост при отключении USB-гаджета.
-# Иначе pw-loopback остаётся без UAC2-приёмника и уходит на динамик
-# планшета: микрофон -> динамик -> микрофон = писк (см. zb-mic-kill.sh).
-
-# Звуковая карта UAC2-гаджета исчезла (обрыв USB / перепривязка UDC).
-SUBSYSTEM=="sound", ACTION=="remove", RUN+="/usr/local/sbin/zb-mic-kill.sh"
-
-# Сетевой интерфейс гаджета исчез.
-SUBSYSTEM=="net", KERNEL=="usb0", ACTION=="remove", RUN+="/usr/local/sbin/zb-mic-kill.sh"

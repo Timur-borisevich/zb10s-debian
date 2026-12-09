@@ -1,0 +1,15 @@
+[Unit]
+Description=ZB10S: ADB 5555 только по USB (Wi-Fi ADB закрыт)
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/zb-adb-usb-only.sh
+ExecStop=/usr/local/sbin/zb-adb-usb-only.sh stop
+
+[Install]
+WantedBy=sysinit.target

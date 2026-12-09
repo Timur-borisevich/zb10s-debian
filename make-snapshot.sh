@@ -45,15 +45,21 @@ copy_parents "$STAGE/etc-scripts" \
     etc/udev/rules.d etc/polkit-1/rules.d \
     home/zbuser/.config/systemd/user home/zbuser/.local/bin home/zbuser/uxplay-run.sh \
     usr/local/bin usr/local/sbin \
+    usr/lib/aarch64-linux-gnu/gstreamer-1.0/rkbayerfix.so \
     usr/share/plymouth/themes/zb-debian-boot \
-    usr/share/plymouth/themes/zb-debian-reboot
+    usr/share/plymouth/themes/zb-debian-reboot \
+    etc/zb10s usr/local/lib usr/local/share/zbnpu usr/lib/librknnrt.so \
+    var/lib/zbcam \
+    home/zbuser/.config/autostart home/zbuser/.config/environment.d \
+    home/zbuser/.config/wireplumber
 
 # --- 2) root-scripts ------------------------------------------------------
 log "=== root-scripts ==="
 copy_parents "$STAGE/root-scripts" \
     root/gadget-extra.sh root/zbcam-stream.py root/usb-gadget.sh \
     root/wait-uac2-card.sh root/.asoundrc root/uvc-setup.py \
-    root/perf-experiments.sh root/zb-removed-20261208
+    root/perf-experiments.sh root/gst-rkbayerfix \
+    root/src/zb-mic.c root/src/rknn/zbnpu.c root/src/rknn/npu-test.c
 
 # --- 3) gnome-extension ---------------------------------------------------
 log "=== gnome-extension ==="
@@ -167,8 +173,11 @@ for f in governor min_freq max_freq cur_freq polling_interval; do
 done > "$S/state/gpu-devfreq.txt"
 systemctl is-enabled zb-usb-role-peripheral.service \
     > "$S/state/zb-usb-role-peripheral.is-enabled" 2>&1
-$T sh -c 'systemctl --user is-active zb-mic-demand.service zb-mic-uac2.service uxplay.service zb-usb-role-watch.service' \
+$T sh -c 'systemctl --user is-active uxplay.service zb-usb-role-watch.service zb-lisgd.service' \
     > "$S/state/user-services.txt" 2>&1
+systemctl is-active zb-mic.service zb-link.service zbcam-stream.service zb-adb-usb-only.service \
+    > "$S/state/system-services.txt" 2>&1
+curl -s --max-time 2 http://127.0.0.1:8556/status > "$S/state/camera-status.txt" 2>&1
 uptime > "$S/state/uptime.txt" 2>/dev/null
 date '+%F %T' > "$S/state/snapshot-date.txt"
 

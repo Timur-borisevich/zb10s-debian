@@ -1,0 +1,15 @@
+[Unit]
+Description=ZB10S link: ввод с Mac (uinput), рабочие столы, метрики для виджета
+After=systemd-udevd.service network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /usr/local/bin/zb-link.py
+Restart=always
+RestartSec=2
+Nice=-5
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

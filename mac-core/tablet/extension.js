@@ -1,7 +1,11 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Clutter from 'gi://Clutter';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {EdgeDragAction} from 'resource:///org/gnome/shell/ui/edgeDragAction.js';
 
 // Определяет, развёрнуто ли окно AirPlay-зеркала (uxplay) на ТЕКУЩЕМ
 // активном рабочем столе GNOME, и пишет 1/0 в
@@ -36,17 +40,11 @@ const DIALOG_FILE = '/run/user/1001/zb-portal-dialog';
 const WINDOWS_FILE = '/run/user/1001/zb-windows';
 
 // ------------------------------------------------------------------
-// Мост «логика треугольника»: один UDP-пакет на MacBook (192.168.7.1:24805)
-// при смене рабочего стола.  Модель - State Machine: индекс рабочего стола
-// читаем сами каждые 200 мс (get_active_workspace_index), пишем его в
-// /tmp/zb-current-ws для проверки живости, а пакет отправляем ТОЛЬКО при
-// смене индекса.  Событие workspace-switched для моста больше не используется.
-//   WS_STATE:0 - 1-й стол (AirPlay)  -> курсор Linux прячем
-//   WS_STATE:1 - 2-й стол (Linux)    -> курсор Linux показываем
-// Отправка идёт через маленький python3-помощник (в gjs нет рабочего
-// сокета для UDP: GSocket.send_to в gjs 1.82 не принимает адрес).
+// Смена рабочего стола: индекс читаем сами каждые 200 мс
+// (get_active_workspace_index), пишем его в /tmp/zb-current-ws для проверки
+// живости, а при смене индекса пишем /run/user/1001/zb-ws-event - его ловит
+// демон zb-link и передаёт в ZB10S-Mac-Core по USB.
 // ------------------------------------------------------------------
-const BRIDGE_SEND = '/home/zbuser/.local/bin/zb-ws-bridge-send.py';
 
 // Подписки храним парами [объект, id]: сигналы висят на РАЗНЫХ объектах
 // (workspace_manager, display, window_manager, окна), и отключать их надо
@@ -61,6 +59,149 @@ let _lastWsIdx = -1;
 const WS_STATE_FILE = '/tmp/zb-current-ws';
 const WS_POLL_MS = 200;
 let _enabled = false;
+// Трансляция AirPlay (09.12.2026, вечер): окно uxplay живёт ровно пока идёт
+// трансляция (-nofreeze закрывает его в конце).  При появлении окна
+// переключаемся на стол 0 (зеркало), при исчезновении - со стола 0 на стол 1
+// (Linux).  null - ещё не знаем (старт сессии).
+let _mirrorPrev = null;
+let _mirrorSwitchId = 0;
+const LINUX_WS = 1;
+
+// true - на месте или переключили; false - стола ещё нет (старт сессии:
+// статичные столы GNOME создаёт позже, чем включаются расширения).
+function activateWs(idx, why) {
+    try {
+        const wm = global.workspace_manager;
+        if (idx >= wm.get_n_workspaces())
+            return false;
+        if (wm.get_active_workspace_index() === idx)
+            return true;
+        console.log(`[zb-ws-watch] ${why} -> стол ${idx}`);
+        wm.get_workspace_by_index(idx).activate(global.get_current_time());
+    } catch (e) {
+        console.error(`[zb-ws-watch] переход на стол ${idx}: ${e}`);
+    }
+    return true;
+}
+
+function followMirror() {
+    let exists = false;
+    try {
+        exists = allUxplayWindows().length > 0;
+    } catch (e) {
+        return;
+    }
+    if (exists === _mirrorPrev)
+        return;
+    const prev = _mirrorPrev;
+    _mirrorPrev = exists;
+    if (_mirrorSwitchId)
+        GLib.source_remove(_mirrorSwitchId);
+    // небольшая пауза: окно успевает переехать на стол 0 и развернуться
+    let tries = 0, settled = 0, waited = 0;
+    _mirrorSwitchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, prev === null ? 100 : 300, () => {
+        if (!_enabled) {
+            _mirrorSwitchId = 0;
+            return GLib.SOURCE_REMOVE;
+        }
+        // Старт сессии: переходим после конца запуска GNOME + 1.5 с.
+        // Столы должны быть СТАТИЧНЫМИ (org.gnome.mutter dynamic-workspaces
+        // false, ставит restore.sh): при динамических GNOME удаляет пустой
+        // стол 0 зеркала, как только с него уходят, и столы сдвигаются.
+        // 09.12.2026: раньше ждали конца запуска + 1.5 с, и планшет ~10 с
+        // стоял на пустом столе зеркала.  Теперь стол Linux включаем сразу,
+        // как только он появился, и держим его до конца запуска (запуск
+        // GNOME может вернуть стол 0).
+        if (prev === null && ++waited < 400) {
+            let starting = false;
+            try {
+                starting = !!Main.layoutManager._startingUp;
+            } catch (e) { /* ignore */ }
+            if (!exists && global.workspace_manager.get_active_workspace_index() === 0)
+                activateWs(LINUX_WS, 'старт без трансляции');
+            if (starting) {
+                settled = 0;
+                return GLib.SOURCE_CONTINUE;
+            }
+            if (++settled < 10)
+                return GLib.SOURCE_CONTINUE;
+        }
+        const active = global.workspace_manager.get_active_workspace_index();
+        let done = true;
+        if (exists)
+            done = activateWs(0, prev === null ? 'зеркало уже идёт' : 'началась трансляция');
+        else if (active === 0)
+            done = activateWs(LINUX_WS, prev === null ? 'старт без трансляции' : 'трансляция закончилась');
+        // стола ещё нет - пробуем снова, до 30 раз (9 с)
+        if (!done && ++tries < 30)
+            return GLib.SOURCE_CONTINUE;
+        // старт сессии: GNOME открывает обзор, на iPad после входа - «Домой»
+        if (prev === null) {
+            try {
+                if (Main.overview.visible)
+                    Main.overview.hide();
+            } catch (e) { /* ignore */ }
+        }
+        if (!done)
+            console.error('[zb-ws-watch] нужного стола так и не появилось');
+        _mirrorSwitchId = 0;
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+// Виджет всегда на столе Linux.  Окно при создании GNOME ставит на активный
+// стол уже ПОСЛЕ window-created, поэтому проверяем и при каждом обновлении.
+// Уборка рабочих столов (09.12.2026, ночь).  Столы статичные (иначе GNOME
+// удаляет пустой стол 0 трансляции), поэтому лишние копились, а убрать их
+// жестом или мышью нельзя.  Правило как у динамических столов GNOME, но
+// стол 0 (AirPlay) и стол 1 (Linux) не трогаем никогда: пустые
+// неактивные столы с индекса 2 удаляются, в конце всегда остаётся ровно
+// один пустой запасной (на него можно перетащить окно - появится новый).
+const KEEP_WS = 2;
+function wsBusy(ws) {
+    return ws.list_windows().some(w => !w.is_on_all_workspaces() &&
+        !w.skip_taskbar && w.get_window_type() !== Meta.WindowType.DESKTOP);
+}
+function pruneWorkspaces() {
+    try {
+        if (Main.layoutManager._startingUp)
+            return;
+        const wm = global.workspace_manager;
+        const active = wm.get_active_workspace_index();
+        const now = global.get_current_time();
+        for (let i = wm.get_n_workspaces() - 2; i >= KEEP_WS; i--) {
+            const ws = wm.get_workspace_by_index(i);
+            if (i !== active && !wsBusy(ws)) {
+                console.log(`[zb-ws-watch] пустой стол ${i} удалён`);
+                wm.remove_workspace(ws, now);
+            }
+        }
+        const n = wm.get_n_workspaces();
+        if (n < KEEP_WS + 1 || wsBusy(wm.get_workspace_by_index(n - 1)))
+            wm.append_new_workspace(false, now);
+    } catch (e) {
+        console.error(`[zb-ws-watch] уборка столов: ${e}`);
+    }
+}
+
+function keepWidgetOnLinux() {
+    try {
+        const wm = global.workspace_manager;
+        if (wm.get_n_workspaces() <= LINUX_WS)
+            return;
+        for (const w of global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null)) {
+            if (!isZbWidget(w) || w.is_on_all_workspaces())
+                continue;
+            const ws = w.get_workspace();
+            if (ws && ws.index() !== LINUX_WS) {
+                w.change_workspace_by_index(LINUX_WS, false);
+                console.log(`[zb-ws-watch] виджет: стол ${ws.index()} -> ${LINUX_WS}`);
+            }
+        }
+    } catch (e) {
+        console.error(`[zb-ws-watch] виджет на стол Linux: ${e}`);
+    }
+}
 
 function connectSafe(obj, signal, cb) {
     if (!obj) {
@@ -560,16 +701,12 @@ function placeUxplayWindow(errors) {
     // 1-й рабочий стол.  На 2-м столе (свайп) панель возвращается.
     try {
         const onFirst = global.workspace_manager.get_active_workspace_index() === 0;
-        let mirrorOpen = false;
-        for (const w of wins) {
-            try {
-                if (w.visible) {
-                    mirrorOpen = true;
-                    break;
-                }
-            } catch (e) { /* ignore */ }
-        }
-        setChromeHidden(o.panel && onFirst && mirrorOpen);
+        // У окна waylandsink свойства visible нет (всегда undefined), поэтому
+        // "зеркало открыто" определяем по рабочему столу, а не по visible.
+        let mirrorOpen = uxplayOnActiveWorkspace();
+        // Панель прячем только пока НЕ открыто меню (шторка) и нет
+        // модального окна: иначе панель пряталась под открытым меню,
+        // картинка замирала, а шторку нельзя было закрыть (07.12.2026).
         // Диагностика панели: что решаем и что реально видно в оболочке.
         // Пишем только при изменении строки.
         let pv = 'n/a', po = 'n/a';
@@ -593,55 +730,232 @@ function placeUxplayWindow(errors) {
     return placed;
 }
 
-// Верхняя панель GNOME мешает зеркалу: окно uxplay - это waylandsink-
-// поверхность, Mutter не считает её "настоящим" fullscreen-окном и верхнюю
-// панель сам не прячет.  Док планшета скрывает сторож экрана
-// (zb-screen-guard.py) - его не трогаем.
-let _panelsHidden = false;
+// --- Панель и шторка ПОВЕРХ полноэкранного окна uxplay (07.12.2026) ---
+//
+// В GNOME 48 свайп от верхнего края экрана - штатный жест "unfullscreen"
+// (js/ui/windowManager.js: EdgeDragAction St.Side.TOP).  Он снимал фуллскрин
+// с окна uxplay, окно менялось, waylandsink писал
+// "GStreamer error: waylandsink_h264 Output window was closed", конвейер
+// рвался, картинка замирала, а обратно фуллскрин не ставился
+// (gst_wl_window_ensure_fullscreen: assertion 'self' failed) - поэтому
+// шторку и верхний бар больше нельзя было убрать.
+//
+// Решение: штатный жест убираем, ставим свой - он окно НЕ трогает, а
+// показывает панель поверх полноэкранного окна и открывает шторку.  Пока
+// меню открыто, панель держим видимой; после закрытия меню прячем обратно.
+let _panelForced = null;
+let _menuBusyAt = 0;
+let _topAction = null;
+let _removedUnfullscreen = null;
 
-function setChromeHidden(hidden) {
-    if (hidden === _panelsHidden)
+// Открыто ли меню верхней панели (шторка, календарь, быстрые настройки)
+// или модальное окно.
+function menuOrModalOpen() {
+    try {
+        const sa = Main.panel && Main.panel.statusArea;
+        if (sa) {
+            for (const k of Object.keys(sa)) {
+                const ind = sa[k];
+                try {
+                    if (ind && ind.menu && ind.menu.isOpen)
+                        return true;
+                } catch (e) { /* ignore */ }
+            }
+        }
+    } catch (e) { /* ignore */ }
+    try {
+        if ((Main.modalCount || 0) > 0)
+            return true;
+    } catch (e) { /* ignore */ }
+    return false;
+}
+
+// Зеркало uxplay сейчас полноэкранное на активном рабочем столе.
+function mirrorFullscreenOnActive() {
+    try {
+        if (!uxplayOnActiveWorkspace())
+            return false;
+        for (const w of allUxplayWindows()) {
+            try {
+                if (w.is_fullscreen())
+                    return true;
+            } catch (e) { /* ignore */ }
+        }
+    } catch (e) { /* ignore */ }
+    return false;
+}
+
+// Принудительно показываем/прячем панель ПОВЕРХ окна uxplay.  Окно при этом
+// остаётся полноэкранным - Mutter не переконфигурирует его, поэтому
+// waylandsink не рвёт конвейер.
+function setPanelForced(visible) {
+    if (visible === _panelForced)
         return;
     const info = [];
     try {
+        const box = Main.layoutManager.panelBox;
         const p = Main.panel;
-        if (!p) {
-            info.push('no-Main.panel');
+        if (visible) {
+            box.show();
+            p.show();
+            p.opacity = 255;
         } else {
-            info.push('before-visible=' + p.visible);
-            try {
-                if (hidden)
-                    p.hide();
-                else
-                    p.show();
-            } catch (e) {
-                info.push('hide/show-err=' + e);
-            }
-            // Запасной приём: панель убираем и прозрачностью - на некоторых
-            // сборках GNOME 48 hide() не срабатывает (панель перерисовывается
-            // следующим же обновлением оболочки).
-            try {
-                if (hidden) {
-                    p.opacity = 0;
-                    p.visible = false;
-                } else {
-                    p.opacity = 255;
-                    p.visible = true;
-                }
-            } catch (e) {
-                info.push('opacity-err=' + e);
-            }
-            info.push('after-visible=' + p.visible + ' after-opacity=' + p.opacity);
+            box.hide();
         }
-        _panelsHidden = hidden;
+        info.push(`box=${box.visible} panel=${p.visible} opacity=${p.opacity}`);
+        _panelForced = visible;
     } catch (e) {
         info.push('err=' + e);
-        console.error(`[zb-ws-watch] скрытие панели: ${e}`);
+        console.error(`[zb-ws-watch] панель поверх зеркала: ${e}`);
     }
     try {
         GLib.file_set_contents('/run/user/1001/zb-panel-op',
-            `hidden=${hidden} ${info.join(' ')}\n`);
+            `forced=${visible} ${info.join(' ')}\n`);
     } catch (e) { /* ignore */ }
+}
+
+// Быстрая реакция (таймер 100 мс): меню открыто - панель держим видимой;
+// меню закрылось - через секунду прячем обратно.
+function tickPanel() {
+    try {
+        const o = extOpts();
+        if (!o.panel) {
+            _panelForced = null;
+            return;
+        }
+        const now = GLib.get_monotonic_time();
+        if (menuOrModalOpen()) {
+            _menuBusyAt = now;
+            setPanelForced(true);
+            return;
+        }
+        const since = _menuBusyAt ? (now - _menuBusyAt) / 1000000 : 999;
+        const hide = since >= 1.0 && mirrorFullscreenOnActive();
+        setPanelForced(!hide);
+    } catch (e) { /* ignore */ }
+}
+
+// Свой жест от верхнего края: открыть шторку, НЕ снимая фуллскрин.
+// Какие методы действий есть у global.stage (для диагностики).
+function _stageActionApi() {
+    const out = [];
+    try {
+        const proto = Object.getPrototypeOf(global.stage);
+        for (const n of Object.getOwnPropertyNames(proto)) {
+            if (n.toLowerCase().includes('action'))
+                out.push(n);
+        }
+    } catch (e) {
+        out.push('err=' + e);
+    }
+    try {
+        GLib.file_set_contents('/run/user/1001/zb-stage-api.txt',
+            out.join(' ') + '\n');
+    } catch (e) { /* ignore */ }
+    return out;
+}
+
+// Снимаем штатный жест "unfullscreen" (свайп от верхнего края), который
+// снимал фуллскрин с окна uxplay и рвал поток waylandsink.
+function removeUnfullscreenGesture() {
+    const info = _stageActionApi();
+    let done = false;
+
+    // 1) удаление по имени
+    try {
+        if (typeof global.stage.remove_action_by_name === 'function') {
+            global.stage.remove_action_by_name('unfullscreen');
+            done = true;
+            info.push('remove_action_by_name=ok');
+        } else {
+            info.push('remove_action_by_name=нет');
+        }
+    } catch (e) {
+        info.push('remove_action_by_name=' + e);
+    }
+
+    // 2) перебор списка действий
+    if (!done) {
+        try {
+            if (typeof global.stage.get_actions === 'function') {
+                const acts = global.stage.get_actions();
+                info.push(`get_actions=${acts ? acts.length : 'null'}`);
+                for (const a of (acts || [])) {
+                    let n = '';
+                    try { n = a.name || ''; } catch (e) { /* ignore */ }
+                    if (!n) {
+                        try { n = a.get_name(); } catch (e) { /* ignore */ }
+                    }
+                    if (n === 'unfullscreen') {
+                        try {
+                            global.stage.remove_action(a);
+                            info.push('remove_action=ok');
+                            _removedUnfullscreen = a;
+                        } catch (e) {
+                            info.push('remove_action=' + e);
+                            try {
+                                a.enabled = false;
+                                info.push('enabled=false');
+                            } catch (e2) {
+                                info.push('enabled=' + e2);
+                            }
+                        }
+                        done = true;
+                    }
+                }
+            } else {
+                info.push('get_actions=нет');
+            }
+        } catch (e) {
+            info.push('get_actions=' + e);
+        }
+    }
+
+    try {
+        GLib.file_set_contents('/run/user/1001/zb-gesture-removed.txt',
+            `done=${done} ${info.join(' | ')}\n`);
+    } catch (e) { /* ignore */ }
+    console.log(`[zb-ws-watch] жест unfullscreen снят: ${done} ${info.join(' | ')}`);
+    return done;
+}
+
+function installTopDrag() {
+    removeUnfullscreenGesture();
+    try {
+        _topAction = new EdgeDragAction(St.Side.TOP, Shell.ActionMode.NORMAL);
+        _topAction.connect('activated', () => {
+            try {
+                setPanelForced(true);
+                const sa = Main.panel.statusArea;
+                if (sa && sa.quickSettings && sa.quickSettings.menu)
+                    sa.quickSettings.menu.open(true);
+            } catch (e) {
+                console.error(`[zb-ws-watch] открытие шторки: ${e}`);
+            }
+        });
+        global.stage.add_action_full('zb-top-shade', Clutter.EventPhase.CAPTURE,
+                                     _topAction);
+        console.log('[zb-ws-watch] жест шторки поверх зеркала установлен');
+    } catch (e) {
+        console.error(`[zb-ws-watch] установка жеста шторки: ${e}`);
+    }
+}
+
+function removeTopDrag() {
+    try {
+        if (_topAction) {
+            global.stage.remove_action_by_name('zb-top-shade');
+            _topAction = null;
+        }
+    } catch (e) { /* ignore */ }
+    try {
+        if (_removedUnfullscreen) {
+            global.stage.add_action_full('unfullscreen', Clutter.EventPhase.CAPTURE,
+                                         _removedUnfullscreen);
+            _removedUnfullscreen = null;
+        }
+    } catch (e) { /* ignore */ }
+    _panelForced = null;
 }
 
 // withDump = true пишет полный дамп окон (/run/user/1001/zb-uxplay-windows).
@@ -727,6 +1041,9 @@ function writeState(withDump = false) {
     } catch (e) {
         console.error(`[zb-ws-watch] ошибка размещения окна uxplay: ${e}`);
     }
+    keepWidgetOnLinux();
+    followMirror();
+    pruneWorkspaces();
 }
 
 // Мгновенная реакция на события: изменения раскладываются в idle-задачу
@@ -798,30 +1115,22 @@ function setLinuxCursorVisible(visible) {
     console.error('[zb-ws-watch] видимость курсора Linux: ни один вариант API не сработал');
 }
 
-// Один UDP-пакет на MacBook.  Ничего не блокируем: процесс-помощник
-// отправляет датаграмму и сразу завершается.
-function sendBridgeEvent(tag) {
-    try {
-        GLib.spawn_command_line_async(`${BRIDGE_SEND} ${tag}`);
-    } catch (e) {
-        console.error(`[zb-ws-watch] отправка ${tag} на мост: ${e}`);
-    }
-}
+// Применяем состояние рабочего стола (09.12.2026): видимость курсора Linux
+// и событие для демона zb-link (он передаёт его в ZB10S-Mac-Core по USB).
+// Стол 0 - зеркало AirPlay (второй дисплей Mac), столы 1, 2, ... - Linux.
+// Файл пишется только при смене стола: zb-link ловит его через inotify,
+// процесс-помощник на каждый свайп больше не запускается.
+const WS_EVENT_FILE = '/run/user/1001/zb-ws-event';
 
-// Применяем состояние рабочего стола: видимость курсора Linux и пакет моста.
 function applyWorkspace(idx) {
-    if (idx === 0) {
-        // 1-й стол - зеркало AirPlay: курсор Linux прячем, мост переносит
-        // управление обратно в macOS.
-        setLinuxCursorVisible(false);
-        sendBridgeEvent('WS_STATE:0');
-    } else if (idx === 1) {
-        // 2-й стол - нативный Linux: курсор Linux возвращаем, мост переносит
-        // управление на планшет.
-        setLinuxCursorVisible(true);
-        sendBridgeEvent('WS_STATE:1');
-    } else {
-        console.log(`[zb-ws-watch] стол ${idx}: пакет моста не отправляем`);
+    setLinuxCursorVisible(idx !== 0);
+    try {
+        const p = global.get_pointer();
+        const line = `${idx} ${Math.round(p[0])} ${Math.round(p[1])} ` +
+            `${Math.round(global.stage.width)} ${Math.round(global.stage.height)}\n`;
+        GLib.file_set_contents(WS_EVENT_FILE, line);
+    } catch (e) {
+        console.error(`[zb-ws-watch] событие стола ${idx}: ${e}`);
     }
 }
 
@@ -856,6 +1165,7 @@ export function startWatcher() {
     if (_ids.length)
         return;
     _enabled = true;
+    installTopDrag();
     try {
         writeState(true);
     } catch (e) {
@@ -879,6 +1189,7 @@ export function startWatcher() {
     const disp = global.display;
     connectSafe(disp, 'window-created', (_d, win) => {
         watchWindow(win);
+        maybeWidget(win);
         scheduleUpdate(true);
     });
     connectSafe(global.window_manager, 'switch-workspace', () => scheduleUpdate());
@@ -886,8 +1197,10 @@ export function startWatcher() {
 
     // Уже существующие окна тоже берём под наблюдение.
     try {
-        for (const w of disp.get_tab_list(Meta.TabList.NORMAL, null))
+        for (const w of disp.get_tab_list(Meta.TabList.NORMAL, null)) {
             watchWindow(w);
+            maybeWidget(w);
+        }
     } catch (e) { /* ignore */ }
 
     // 3) Быстрый таймер (100 мс): только дешёвые проверки - диалог портала
@@ -899,6 +1212,9 @@ export function startWatcher() {
         return GLib.SOURCE_CONTINUE;
     });
     _dialogTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+        try {
+            tickPanel();
+        } catch (e) { /* ignore */ }
         try {
             handlePortalDialog();
             writePointerPos();
@@ -913,6 +1229,57 @@ export function startWatcher() {
     _wsPollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, WS_POLL_MS, () => pollWorkspace());
 
     console.log('[zb-ws-watch] наблюдатель запущен (поллинг рабочего стола 200 мс)');
+}
+
+// ------------------------------------------------------------------
+// Виджет метрик (zb-widget, GTK3): Wayland не даёт клиенту выбирать
+// позицию и стол, поэтому размещаем его здесь: рабочий стол 1 (первый
+// Linux-стол, WS2 в терминах проекта), правый верхний угол.  "Закрепить"
+// в виджете меняет заголовок на "... pinned" -> make_above().
+// ------------------------------------------------------------------
+function isZbWidget(win) {
+    try {
+        const c = (win && win.get_wm_class()) || '';
+        return c.toLowerCase().startsWith('zb-widget');
+    } catch (e) { return false; }
+}
+
+function applyWidgetPin(win) {
+    try {
+        const pinned = (win.get_title() || '').includes('pinned');
+        if (pinned && !win.is_above()) win.make_above();
+        else if (!pinned && win.is_above()) win.unmake_above();
+    } catch (e) { /* ignore */ }
+}
+
+function placeWidget(win) {
+    if (!isZbWidget(win) || win._zbPlaced) return;
+    win._zbPlaced = true;
+    try {
+        const wm = global.workspace_manager;
+        if (wm.get_n_workspaces() > 1) win.change_workspace_by_index(1, false);
+        const wa = win.get_work_area_current_monitor();
+        const r = win.get_frame_rect();
+        win.move_frame(true, wa.x + wa.width - r.width - 16, wa.y + 16);
+        console.log(`[zb-ws-watch] виджет размещён: стол ${win.get_workspace()?.index()}`);
+    } catch (e) {
+        console.error(`[zb-ws-watch] виджет: ${e}`);
+    }
+    try {
+        const id = win.connect('notify::title', () => applyWidgetPin(win));
+        _winIds.push([win, id]);
+    } catch (e) { /* ignore */ }
+    applyWidgetPin(win);
+}
+
+function maybeWidget(win) {
+    if (!win) return;
+    if (isZbWidget(win)) { placeWidget(win); return; }
+    // app_id приходит с первым коммитом - проверим, когда окно покажется.
+    try {
+        const id = win.connect('shown', () => { if (isZbWidget(win)) placeWidget(win); });
+        _winIds.push([win, id]);
+    } catch (e) { /* ignore */ }
 }
 
 export function stopWatcher() {
@@ -952,6 +1319,12 @@ export function stopWatcher() {
         _wsPollId = 0;
     }
     _lastWsIdx = -1;
+    _mirrorPrev = null;
+    if (_mirrorSwitchId) {
+        GLib.source_remove(_mirrorSwitchId);
+        _mirrorSwitchId = 0;
+    }
+    removeTopDrag();
     // Возвращаем прямой вывод - расширение выключено, пусть Mutter решает сам.
     setUnredirectDisabled(false);
 }
