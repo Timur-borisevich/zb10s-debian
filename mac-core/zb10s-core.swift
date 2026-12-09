@@ -43,6 +43,33 @@ let GUARD_PORT: UInt16 = 9778      // сторож USB-гаджета
 let CAMERA_API = "http://192.168.7.2:8556"
 let WIFI_BROADCAST = "192.168.0.255"
 let AIRPLAY_W: Double = 1280, AIRPLAY_H: Double = 800
+
+/// Экран планшета на Mac - AirPlay-дисплей «ZB10S» (USB) или «ZB10S WiFi».
+/// Узнаём по имени, а не по размеру: в режимах HiDPI («выглядит как
+/// 1152x720» и т.п.) размер в точках другой, и ядро считало, что AirPlay не
+/// подключён, и при движении мыши вниз уводило планшет на стол Linux.
+/// NSScreen читаем только на главном потоке (старт и смена конфигурации
+/// дисплеев), перехват ввода берёт готовое значение.
+private var zbDisplayCache: CGDirectDisplayID? = nil
+private let zbDisplayLock = NSLock()
+func refreshZBDisplay() {
+    var found: CGDirectDisplayID? = nil
+    for scr in NSScreen.screens where scr.localizedName.hasPrefix("ZB10S") {
+        if let num = scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+            found = CGDirectDisplayID(num.uint32Value)
+        }
+    }
+    zbDisplayLock.lock(); let old = zbDisplayCache; zbDisplayCache = found; zbDisplayLock.unlock()
+    if old != found {
+        log.write(found.map { "экран планшета: дисплей \($0), \(Int(CGDisplayBounds($0).width))x\(Int(CGDisplayBounds($0).height)) точек" }
+                  ?? "экран планшета: AirPlay не подключён")
+    }
+}
+func zbDisplayID() -> CGDirectDisplayID? {
+    zbDisplayLock.lock(); defer { zbDisplayLock.unlock() }
+    guard let d = zbDisplayCache, CGDisplayIsActive(d) != 0 else { return nil }
+    return d
+}
 let HOME = NSHomeDirectory()
 let SUPPORT_DIR = HOME + "/Library/Application Support/ZB10S"
 
@@ -565,6 +592,7 @@ final class Triangle {
         guard n > 0 else { return nil }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(n))
         CGGetActiveDisplayList(n, &ids, &n)
+        if let d = zbDisplayID(), d != CGMainDisplayID() { return CGDisplayBounds(d) }
         let main = CGMainDisplayID()
         for d in ids where d != main && CGDisplayIsBuiltin(d) == 0 {
             let b = CGDisplayBounds(d)
@@ -1304,7 +1332,9 @@ final class Core {
         if n == 0 { return true }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(n))
         CGGetActiveDisplayList(n, &ids, &n)
+        let zb = zbDisplayID()
         let own = ids.filter {
+            if $0 == zb { return false }
             let b = CGDisplayBounds($0)
             return !(b.width == AIRPLAY_W && b.height == AIRPLAY_H && CGDisplayIsMain($0) == 0)
         }
@@ -1623,8 +1653,9 @@ NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNo
 // Конфигурация дисплеев (подключили/сняли AirPlay) - только обновить меню.
 CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
     if flags.contains(.beginConfigurationFlag) { return }
-    DispatchQueue.main.async { menuCtl.refresh() }
+    DispatchQueue.main.async { refreshZBDisplay(); menuCtl.refresh() }
 }, nil)
+refreshZBDisplay()
 
 let rawWheel = RawWheel()
 rawWheel.start()

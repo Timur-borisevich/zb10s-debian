@@ -14,7 +14,11 @@
 export XDG_RUNTIME_DIR=/run/user/1001
 export WAYLAND_DISPLAY=wayland-0
 export GDK_BACKEND=wayland
+# 09.12.2026: HiDPI 2560x1600 HEVC, как у кабельного приёмника, но 30 к/с:
+# замер Mac -> планшет по Wi-Fi 91 Мбит/с, задержка 12 мс в среднем со
+# скачками до 159 мс (Wi-Fi Mac).  30 к/с - вдвое меньше поток и эфир,
+# запас декодеру; waylandsink с синхронизацией по меткам сглаживает скачки.
 exec /usr/bin/stdbuf -oL -eL /usr/bin/uxplay -d -n "ZB10S WiFi" -nh -p \
     -m 02:5A:42:31:30:54 \
-    -s 1280x800@30 -fps 30 -FPSdata \
+    -h265 -s 2560x1600@30 -fps 30 -FPSdata \
     -nofreeze -fs -as 0 -vd mppvideodec -vc videoconvert -vs waylandsink >> /tmp/uxplay-wifi.log 2>&1

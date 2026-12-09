@@ -23,6 +23,13 @@ USB_UNIT=uxplay.service
 FILTER_UNIT=zb-airplay-wifi-only.service
 
 sys() { systemctl --user "$@"; }
+# Уведомление GNOME через D-Bus (notify-send в системе нет).  Фокус не забирает.
+notify() {
+    gdbus call --session --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.Notify \
+        "ZB10S WiFi" 0 "$1" "$2" "$3" "[]" "{}" 5000 >/dev/null 2>&1 || true
+}
 # системный юнит, разрешён пользователю через polkit
 # (/etc/polkit-1/rules.d/50-zb-airplay-wifi.rules)
 sysroot() { systemctl "$@"; }
@@ -94,15 +101,20 @@ case "${1:-}" in
     --start)  start ;;
     --stop)   stop ;;
     --status) status ;;
-    *)
-        start || exit 1
-        # Окно держим, пока пользователь его не закроет: закрытие окна
-        # останавливает Wi-Fi-приёмник, снимает фильтр и возвращает USB-приёмник.
-        zenity --info \
-            --title="ZB10S WiFi" \
-            --text="Приёмник AirPlay «ZB10S WiFi» рекламируется в сети Wi-Fi.\n\nВыбери его в списке AirPlay на Mac (Системные настройки → Экран → Добавить экран).\n\nПока окно открыто, основной USB-приёмник остановлен.\nЗакрой окно, чтобы вернуть USB-приёмник." \
-            --ok-label="Остановить и вернуть USB-приёмник" \
-            --width=460
-        stop
+    --toggle|*)
+        # 09.12.2026: без окна.  Окно zenity жило на столе Linux, забирало
+        # фокус, и GNOME уводил с экрана трансляции.  Значок - переключатель,
+        # о каждом переключении - уведомление (фокус не забирает).
+        if [ "$(state)" = "active" ]; then
+            stop
+            notify network-wired "AirPlay по USB" "Wi-Fi-приёмник остановлен, работает «ZB10S» по кабелю."
+        else
+            if start; then
+                notify network-wireless "AirPlay по Wi-Fi" "На Mac выберите «ZB10S WiFi». Снова нажмите значок, чтобы вернуть USB."
+            else
+                notify dialog-error "AirPlay по Wi-Fi" "Wi-Fi-приёмник не запустился, вернул USB."
+                exit 1
+            fi
+        fi
         ;;
 esac
