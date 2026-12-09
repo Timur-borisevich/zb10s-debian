@@ -470,6 +470,8 @@ final class MacKeys {
         release[kc] = keys
     }
 }
+/// Файл ZB10S/dock-on-tablet - не мешать Dock переезжать на экран планшета.
+let dockOnTablet = FileManager.default.fileExists(atPath: HOME + "/Library/Application Support/ZB10S/dock-on-tablet")
 let rawKeys = FileManager.default.fileExists(atPath: HOME + "/Library/Application Support/ZB10S/raw-keys")
 
 final class Triangle {
@@ -690,6 +692,7 @@ final class Triangle {
             log.write("dbg: \(type.rawValue) loc=\(ev.location) dy=\(ev.getDoubleValueField(.mouseEventDeltaY)) cap=\(captured)")
         }
         if type == NX_SYSDEFINED {
+            if debugInput { log.write("dbg: sysdefined ns=\(NSEvent(cgEvent: ev).map { "\($0.subtype.rawValue)/\(String($0.data1, radix: 16))" } ?? "nil") cap=\(captured)") }
             let eaten = captured && mediaKey(ev)
             if let ns = NSEvent(cgEvent: ev), ns.subtype.rawValue == 8,
                (ns.data1 & 0xFF00) >> 8 == 0x0A, (ns.data1 & 0x1) == 0 {
@@ -845,6 +848,13 @@ final class Triangle {
         }
 
         let loc = ev.location
+        // Dock держим на главном экране: macOS переносит его на дисплей, у
+        // нижнего края которого «продавили» курсор.  На экране планшета
+        // (AirPlay) к нижнему краю ближе 4 px курсор не пускаем.
+        if !dockOnTablet, let air = air, air.contains(loc), loc.y >= air.maxY - 4, dy > 0 {
+            CGWarpMouseCursorPosition(CGPoint(x: loc.x, y: air.maxY - 5))
+            return true
+        }
         if let air = air {
             // Курсор перешёл на второй дисплей (AirPlay) - возвращаем его на
             // нижний край Mac и включаем упор.
