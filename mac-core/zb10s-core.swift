@@ -525,8 +525,6 @@ final class MacKeys {
         release[kc] = keys
     }
 }
-/// Файл ZB10S/dock-on-tablet - не мешать Dock переезжать на экран планшета.
-let dockOnTablet = FileManager.default.fileExists(atPath: HOME + "/Library/Application Support/ZB10S/dock-on-tablet")
 let rawKeys = FileManager.default.fileExists(atPath: HOME + "/Library/Application Support/ZB10S/raw-keys")
 
 final class Triangle {
@@ -542,9 +540,6 @@ final class Triangle {
     // упор на краю: курсор Mac у нижнего края (edge*) и указатель Linux у
     // верхнего края (top*)
     private var edgeHold = false
-    /// Защита Dock: курсор у низа экрана планшета ведёт ядро, а не macOS.
-    private var dockGuard = false
-    private var dockPos = CGPoint.zero
     private var edgeStart = 0.0, edgeLast = 0.0, edgeAccum = 0.0
     private var topStart = 0.0, topLast = 0.0, topAccum = 0.0
     private var lastSend = 0.0
@@ -614,7 +609,6 @@ final class Triangle {
         let (tw, th) = tabletSize()
         vx = min(max(x, 0), tw - 1)
         vy = min(max(y, 0), th - 1)
-        dockGuard = false
         captured = true
         macKeys.reset(flags: CGEventSource.flagsState(.combinedSessionState))
         parkPoint = park
@@ -871,12 +865,6 @@ final class Triangle {
 
     /// Снять упор (курсор снова ходит за мышью).  relink=false - когда сразу
     /// уходим в Linux (enterLinux сам держит курсор отвязанным).
-    private func dockRelease() {
-        guard dockGuard else { return }
-        dockGuard = false
-        CGAssociateMouseAndMouseCursorPosition(1)
-    }
-
     private func edgeRelease(relink: Bool = true) {
         guard edgeHold else { return }
         edgeHold = false
@@ -894,7 +882,7 @@ final class Triangle {
 
     /// Курсор на Mac: следим за переходом через нижний край главного экрана.
     private func watchEdge(_ type: CGEventType, _ ev: CGEvent) -> Bool {
-        guard mode != .macOnly else { edgeRelease(); dockRelease(); return false }
+        guard mode != .macOnly else { edgeRelease(); return false }
         guard type == .mouseMoved || type == .leftMouseDragged else { return false }
         let m = mainRect()
         tablet.lock.lock(); let ws = tablet.ws; tablet.lock.unlock()
@@ -913,41 +901,6 @@ final class Triangle {
         }
 
         let loc = ev.location
-        // Dock держим на главном экране: macOS переносит его на дисплей, у
-        // нижнего края которого «продавили» курсор.  Отодвигать курсор после
-        // касания поздно - macOS видит касание раньше.  Поэтому в нижней
-        // полосе экрана планшета (AirPlay) курсор отвязывается от мыши и
-        // двигается ядром по приращениям, не ниже чем за 6 px до края:
-        // до последней строки пикселей он не доходит вообще.
-        if !dockOnTablet, !wantLinux, let air = air {
-            let dx = ev.getDoubleValueField(.mouseEventDeltaX)
-            if dockGuard {
-                var p = CGPoint(x: dockPos.x + dx, y: dockPos.y + dy)
-                if !air.contains(p) && p.y < air.maxY || p.y < air.maxY - 120 {
-                    // ушли из полосы вверх или вбок - отдаём курсор macOS
-                    dockRelease()
-                    CGWarpMouseCursorPosition(p)
-                    ev.location = p
-                    return false
-                }
-                p.x = min(max(p.x, air.minX), air.maxX - 1)
-                p.y = min(p.y, air.maxY - 6)
-                dockPos = p
-                CGWarpMouseCursorPosition(p)
-                ev.location = p
-                return false
-            }
-            if air.contains(loc), loc.y >= air.maxY - 80 {
-                dockGuard = true
-                dockPos = CGPoint(x: loc.x, y: min(loc.y, air.maxY - 6))
-                CGAssociateMouseAndMouseCursorPosition(0)
-                CGWarpMouseCursorPosition(dockPos)
-                ev.location = dockPos
-                return false
-            }
-        } else if dockGuard {
-            dockRelease()
-        }
         if let air = air {
             // Курсор перешёл на второй дисплей (AirPlay) - возвращаем его на
             // нижний край Mac и включаем упор.
