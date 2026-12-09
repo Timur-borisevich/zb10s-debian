@@ -23,10 +23,17 @@
 #     LD_PRELOAD=uxplay-noaudio.so (аудио выключено), поэтому рассинхронизация
 #     звука/видео здесь невозможна и качество картинки не страдает.
 #
+#   -h265 -s 2560x1600@60 (09.12.2026): HiDPI.  Mac рисует экран планшета как
+#     «выглядит как 1280x800» в 2560x1600 пикселей и шлёт HEVC; планшет
+#     уменьшает до панели 1280x800 - мелкий текст заметно чище, чем при
+#     1280x800 H.264.  Аппаратный декодер RK3562 тянет HEVC 2560x1600 при
+#     ~60 к/с (около 4K30 по пикселям).  Режим на Mac: Мониторы -> ZB10S ->
+#     «1280 x 800» (HiDPI); macOS запоминает его для этого дисплея.
+#
 # XWayland/DISPLAY/XAUTHORITY НЕ нужны.
 export XDG_RUNTIME_DIR=/run/user/1001
 export WAYLAND_DISPLAY=wayland-0
 export GDK_BACKEND=wayland
 exec /usr/bin/stdbuf -oL -eL /usr/bin/uxplay -d -n ZB10S -nh -p -m 02:5A:42:31:30:53 \
-    -s 1280x800@60 -fps 60 -FPSdata \
+    -h265 -s 2560x1600@60 -fps 60 -FPSdata \
     -nofreeze -fs -as 0 -vsync no -vd mppvideodec -vc videoconvert -vs "waylandsink sync=false" >> /tmp/uxplay.log 2>&1

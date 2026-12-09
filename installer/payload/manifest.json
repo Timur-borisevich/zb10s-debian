@@ -1208,7 +1208,7 @@
   {
    "path": "home/USER/uxplay-run.sh",
    "mode": "0o755",
-   "sha256": "9b56fd890ae4f54e81ce660b06b0d160977ba2e058b6d8245022dd02529c3547"
+   "sha256": "f9454602df2ab40da9e7eae80ace9e098ebe270c744525c26fc5fac9b48fb15a"
   },
   {
    "path": "home/USER/uxplay-wifi-run.sh",
