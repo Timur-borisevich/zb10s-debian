@@ -66,7 +66,26 @@ func refreshZBDisplay() {
     if old != found {
         log.write(found.map { "экран планшета: дисплей \($0), \(Int(CGDisplayBounds($0).width))x\(Int(CGDisplayBounds($0).height)) точек" }
                   ?? "экран планшета: AirPlay не подключён")
+        if let d = found, !wifi { ensureZBHiDPI(d) }
     }
+}
+/// 10.12.2026: по кабелю экран планшета - «1280 x 800» HiDPI (2560x1600
+/// пикселей, uxplay -h265 -s 2560x1600).  macOS запоминает режим по имени
+/// экрана и может сбросить его на 2304x1440 1x (всё мелкое) - тогда при
+/// подключении возвращаем HiDPI.  Только при подключении: если выбрать
+/// другой режим вручную, ядро его не перебивает до переподключения.
+func ensureZBHiDPI(_ d: CGDirectDisplayID) {
+    guard let cur = CGDisplayCopyDisplayMode(d) else { return }
+    if cur.width == 1280 && cur.height == 800 && cur.pixelWidth == 2560 { return }
+    let opts = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+    guard let modes = CGDisplayCopyAllDisplayModes(d, opts) as? [CGDisplayMode],
+          let m = modes.first(where: { $0.width == 1280 && $0.height == 800 && $0.pixelWidth == 2560 && $0.isUsableForDesktopGUI() })
+    else { log.write("экран планшета: режима 1280x800 HiDPI нет, оставляю \(cur.width)x\(cur.height)"); return }
+    var cfg: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&cfg) == .success else { return }
+    CGConfigureDisplayWithDisplayMode(cfg, d, m, nil)
+    let r = CGCompleteDisplayConfiguration(cfg, .permanently)
+    log.write("экран планшета: был \(cur.width)x\(cur.height) (\(cur.pixelWidth) пикс.) -> 1280x800 HiDPI, код \(r.rawValue)")
 }
 /// Флаг для службы com.zb10s.awdl (mac-core/awdl): пока подключён экран
 /// «ZB10S WiFi», файл существует и обновляется раз в 5 с, служба держит

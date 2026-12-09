@@ -11,6 +11,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus
 # AirPlay принимает uxplay; видео - прямо в waylandsink (mppvideodec)
 Environment=AIRSHOW_NO_AIRPLAY=1
 Environment=AIRSHOW_WAYLANDSINK=1
+# фото по DLNA: аппаратный mppjpegdec зависает на одиночной картинке
+Environment=GST_PLUGIN_FEATURE_RANK=mppjpegdec:NONE
 ExecStart=/usr/local/lib/zb10s/airshow --no-beacon --hidden
 Restart=on-failure
 RestartSec=3

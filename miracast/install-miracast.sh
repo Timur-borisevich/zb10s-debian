@@ -9,7 +9,7 @@ ZB_HOME="$(getent passwd "$ZB_USER" | cut -d: -f6)"
 ZB_UID="$(id -u "$ZB_USER")"
 if [ ! -x /usr/local/lib/zb10s/airshow ]; then
     sh "$SRC/airshow-build.sh"
-    for p in noairplay zbsink p2p lipsync hidden zbsink2 audio latency castsetup dlnalog dlnaresp scpd urinv12 airplayinit; do
+    for p in noairplay zbsink p2p lipsync hidden zbsink2 audio latency castsetup dlnalog dlnaresp scpd urinv12 airplayinit dlnaimage; do
         python3 "$SRC/airshow-$p.py" /opt/src/AirShow
     done
     (cd /opt/src/AirShow && cmake --build build --target airshow -j3)
