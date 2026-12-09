@@ -7,8 +7,10 @@
 // SystemConfiguration (без опроса).  Без планшета ядро ничего не опрашивает,
 // не держит перехват ввода и никуда ничего не шлёт - только ждёт события.
 //
-// Ядро НЕ трогает звук (Default Input/Output CoreAudio), Dock, другие мониторы,
-// Bluetooth и камеры: всё это macOS делает сама.
+// Звук: при подключении AirPlay macOS сама переводит вывод на ZB10S, и звук
+// Mac пропадает.  Ядро возвращает вывод на последнее устройство, которое
+// было до ZB10S (модуль звука ниже).  Dock, другие мониторы, Bluetooth и
+// камеры ядро не трогает.
 //
 // Модули (работают только при активном линке):
 //   * треугольник управления: главный экран Mac / стол №1 планшета (AirPlay,
@@ -22,6 +24,7 @@
 // Сборка:  swiftc -O -o zb10s-core zb10s-core.swift
 
 import AppKit
+import CoreAudio
 import ApplicationServices
 import CoreGraphics
 import Darwin
@@ -92,6 +95,106 @@ final class RawWheel {
                 log.write("колесо: разрешение получено - сырые щелчки мыши для Linux")
             } else { self.retry() }
         }
+    }
+}
+
+// MARK: - звук: вывод не уходит на ZB10S
+//
+// При подключении AirPlay macOS сама делает ZB10S устройством вывода по
+// умолчанию, и звук Mac пропадает (уходит на планшет, где его не играют).
+// Запоминаем последний вывод, который не ZB10S, и возвращаем его, как только
+// вывод перешёл на ZB10S или текущее устройство исчезло.  Работает по
+// уведомлениям CoreAudio, без опроса.  Если нужен звук на планшете -
+// файл ZB10S/airplay-audio в Application Support.
+final class AudioKeeper {
+    private let stateFile = HOME + "/Library/Logs/zb10s-core.audio"
+    private let q = DispatchQueue(label: "zb10s.audio")
+
+    private func addr(_ sel: AudioObjectPropertySelector,
+                      _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+    private func defaultOutput() -> AudioDeviceID {
+        var a = addr(kAudioHardwarePropertyDefaultOutputDevice)
+        var id: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &id) == noErr ? id : 0
+    }
+    private func devices() -> [AudioDeviceID] {
+        var a = addr(kAudioHardwarePropertyDevices)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size) == noErr,
+              size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids
+    }
+    private func name(_ id: AudioDeviceID) -> String {
+        var a = addr(kAudioObjectPropertyName)
+        var cf: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard id != 0, AudioObjectGetPropertyData(AudioObjectID(id), &a, 0, nil, &size, &cf) == noErr,
+              let v = cf?.takeRetainedValue() else { return "" }
+        return v as String
+    }
+    private func alive(_ id: AudioDeviceID) -> Bool {
+        var a = addr(kAudioDevicePropertyDeviceIsAlive)
+        var v: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return id != 0 && AudioObjectGetPropertyData(AudioObjectID(id), &a, 0, nil, &size, &v) == noErr && v != 0
+    }
+    private func hasOutput(_ id: AudioDeviceID) -> Bool {
+        var a = addr(kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyScopeOutput)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(id), &a, 0, nil, &size) == noErr, size > 0 else { return false }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(AudioObjectID(id), &a, 0, nil, &size, raw) == noErr else { return false }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) } > 0
+    }
+    private func setDefault(_ id: AudioDeviceID) -> Bool {
+        var a = addr(kAudioHardwarePropertyDefaultOutputDevice)
+        var v = id
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil,
+                                          UInt32(MemoryLayout<AudioDeviceID>.size), &v) == noErr
+    }
+
+    func tick() {
+        if FileManager.default.fileExists(atPath: SUPPORT_DIR + "/airplay-audio") { return }
+        let def = defaultOutput()
+        let defName = name(def)
+        let isZB = defName.contains("ZB10S")
+        if !defName.isEmpty && !isZB && alive(def) {
+            let saved = (try? String(contentsOfFile: stateFile, encoding: .utf8))?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if saved != defName {
+                try? defName.write(toFile: stateFile, atomically: true, encoding: .utf8)
+                log.write("звук: запомнил вывод '\(defName)'")
+            }
+            return
+        }
+        guard isZB || !alive(def) else { return }
+        let outs = devices().filter { hasOutput($0) && alive($0) && !name($0).contains("ZB10S") }
+        let pref = (try? String(contentsOfFile: stateFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let t = outs.first(where: { name($0) == pref }) ?? outs.first else {
+            log.write("звук: вывод '\(defName)', замены нет"); return
+        }
+        log.write(setDefault(t) ? "звук: вывод возвращён на '\(name(t))' (был '\(defName)')"
+                                : "звук: не удалось вернуть вывод на '\(name(t))'")
+    }
+
+    func start() {
+        for sel in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
+            var a = addr(sel)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, q) { [weak self] _, _ in
+                // macOS переключает вывод на ZB10S чуть позже появления устройства
+                self?.tick()
+                self?.q.asyncAfter(deadline: .now() + 1.5) { self?.tick() }
+            }
+        }
+        q.async { self.tick() }
     }
 }
 
@@ -265,12 +368,117 @@ let EDGE_GAP_S = 0.3
 /// Модификаторы: код клавиши -> бит NX_DEVICE*KEYMASK в флагах события.
 let modMask: [Int64: UInt64] = [59: 0x1, 56: 0x2, 60: 0x4, 55: 0x8, 54: 0x10, 58: 0x20, 61: 0x40, 62: 0x2000]
 
+/// Сочетания клавиш как на Mac, но для приложений Linux (09.12.2026).
+/// ⌘ на Linux - это Ctrl в приложениях и Super в оболочке, ⌥ - Alt, а
+/// перемещение по тексту устроено иначе.  Поэтому ⌘/⌥/⌃ не передаются в Linux
+/// как есть: Ctrl/Alt/Super нажимаются только вместе со следующей клавишей,
+/// по таблице ниже.  Shift передаётся как есть.
+///   ⌘C/⌘V/⌘X      -> Ctrl+Insert / Shift+Insert / Shift+Delete (и в терминале)
+///   ⌘ + буква      -> Ctrl + буква (⌘S, ⌘Z, ⌘⇧Z, ⌘W, ⌘T, ⌘F, ⌘A ...)
+///   ⌘Q ⌘H ⌘M ⌘Tab ⌘` ⌘Пробел ⌘⇧3/4/5 -> Super + то же (оболочка GNOME)
+///   ⌘←/→ -> Home/End, ⌘↑/↓ -> Ctrl+Home/End, ⌘⌫ -> удалить до начала строки
+///   ⌘[ / ⌘] -> Alt+←/→ (назад/вперёд в браузере)
+///   ⌥←/→/↑/↓, ⌥⌫, ⌥⌦ -> Ctrl + то же (по словам)
+///   ⌃←/→ -> Super+PageUp/PageDown (соседний стол), ⌃↑ -> обзор (Super+Пробел)
+/// Файл ZB10S/raw-keys в Application Support - передавать клавиши как есть.
+final class MacKeys {
+    static let CTRL = 29, ALT = 56, META = 125, SHIFT = 42
+    private(set) var cmd = false, opt = false, ctrl = false
+    var shift = false
+    private var held = Set<Int>()            // Ctrl/Alt/Super, нажатые сейчас в Linux
+    private var release: [Int64: [Int]] = [:]
+    private let send: (String) -> Void
+    init(send: @escaping (String) -> Void) { self.send = send }
+
+    func reset(flags: CGEventFlags) {
+        held.removeAll(); release.removeAll()
+        cmd = flags.contains(.maskCommand); opt = flags.contains(.maskAlternate)
+        ctrl = flags.contains(.maskControl); shift = flags.contains(.maskShift)
+    }
+
+    private func sync(_ want: Set<Int>) {
+        for m in held.subtracting(want).sorted() { send("K \(m) 0") }
+        for m in want.subtracting(held).sorted() { send("K \(m) 1") }
+        held = want
+    }
+
+    private var plain: Set<Int> {
+        var s = Set<Int>()
+        if cmd || ctrl { s.insert(MacKeys.CTRL) }
+        if opt { s.insert(MacKeys.ALT) }
+        return s
+    }
+
+    /// Перед кнопкой мыши и колесом: ⌘-клик = Ctrl-клик, ⌘-колесо = масштаб.
+    func forPointer() { sync(plain) }
+
+    /// Отпущен модификатор Mac - отпускаем то, что он держал в Linux.
+    func flags(cmd c: Bool, opt o: Bool, ctrl k: Bool) {
+        cmd = c; opt = o; ctrl = k
+        var keep = Set<Int>()
+        if held.contains(MacKeys.META) && cmd { keep.insert(MacKeys.META) }
+        if held.contains(MacKeys.CTRL) && (cmd || ctrl || opt) { keep.insert(MacKeys.CTRL) }
+        if held.contains(MacKeys.ALT) && (opt || cmd) { keep.insert(MacKeys.ALT) }
+        sync(keep)
+    }
+
+    func key(_ kc: Int64, code: Int, down: Bool) {
+        if !down {
+            for c in (release.removeValue(forKey: kc) ?? [code]).reversed() { send("K \(c) 0") }
+            return
+        }
+        let CTRL = MacKeys.CTRL, ALT = MacKeys.ALT, META = MacKeys.META, SHIFT = MacKeys.SHIFT
+        var mods = plain
+        var keys = [code]
+        var pre: [Int] = []                 // отдельное нажатие перед основным
+        let arrows: Set<Int64> = [123, 124, 125, 126]
+        if cmd && !opt && !ctrl {
+            mods = [CTRL]
+            switch kc {
+            case 8 where !shift: keys = [110]                         // ⌘C
+            case 9 where !shift: mods = []; keys = [SHIFT, 110]       // ⌘V
+            case 7 where !shift: mods = []; keys = [SHIFT, 111]       // ⌘X
+            case 123: mods = []; keys = [102]                         // ⌘← Home
+            case 124: mods = []; keys = [107]                         // ⌘→ End
+            case 126: keys = [102]                                    // ⌘↑ Ctrl+Home
+            case 125: keys = [107]                                    // ⌘↓ Ctrl+End
+            case 51: mods = []; pre = [102]                           // ⌘⌫
+            case 33: mods = [ALT]; keys = [105]                       // ⌘[
+            case 30: mods = [ALT]; keys = [106]                       // ⌘]
+            case 12, 4, 46, 48, 50, 49: mods = [META]                 // ⌘Q ⌘H ⌘M ⌘Tab ⌘` ⌘Пробел
+            case 20, 21, 23 where shift: mods = [META]                // ⌘⇧3/4/5
+            default: break
+            }
+        } else if opt && !cmd && !ctrl && (arrows.contains(kc) || kc == 51 || kc == 117) {
+            mods = [CTRL]                                             // ⌥ по словам
+        } else if ctrl && !cmd && !opt {
+            switch kc {
+            case 123: mods = [META]; keys = [104]                     // ⌃← стол влево
+            case 124: mods = [META]; keys = [109]                     // ⌃→ стол вправо
+            case 126: mods = [META]; keys = [57]                      // ⌃↑ обзор
+            default: break
+            }
+        }
+        sync(mods)
+        if !pre.isEmpty {
+            // ⌘⌫: выделить до начала строки (Shift+Home) и удалить
+            if !shift { send("K \(SHIFT) 1") }
+            for c in pre { send("K \(c) 1"); send("K \(c) 0") }
+            if !shift { send("K \(SHIFT) 0") }
+        }
+        for c in keys { send("K \(c) 1") }
+        release[kc] = keys
+    }
+}
+let rawKeys = FileManager.default.fileExists(atPath: HOME + "/Library/Application Support/ZB10S/raw-keys")
+
 final class Triangle {
     let lock = NSLock()
     var mode: InputMode {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "inputMode") }
     }
     private(set) var captured = false
+    private lazy var macKeys = MacKeys(send: { linkOut.send($0) })
     private var vx = 640.0, vy = 400.0     // позиция указателя в Linux (логические px)
     private var parkPoint = CGPoint.zero
     private var cursorHidden = false
@@ -347,6 +555,7 @@ final class Triangle {
         vx = min(max(x, 0), tw - 1)
         vy = min(max(y, 0), th - 1)
         captured = true
+        macKeys.reset(flags: CGEventSource.flagsState(.combinedSessionState))
         parkPoint = park
         CGWarpMouseCursorPosition(park)
         CGAssociateMouseAndMouseCursorPosition(0)
@@ -372,6 +581,7 @@ final class Triangle {
         captured = false
         flushTimer?.cancel(); flushTimer = nil
         linkOut.send("R")
+        macKeys.reset(flags: [])
         CGAssociateMouseAndMouseCursorPosition(1)
         CGWarpMouseCursorPosition(to)
         if cursorHidden { CGDisplayShowCursor(CGMainDisplayID()); cursorHidden = false }
@@ -458,6 +668,7 @@ final class Triangle {
         let natural = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["com.apple.swipescrolldirection"] as? Bool ?? false
         let sgn = natural ? -1 : 1
         let dv = v * 120 * sgn, dh = h * 120 * sgn
+        if !rawKeys { macKeys.forPointer() }
         if dv != 0 || dh != 0 { linkOut.send("W \(dv) \(dh)") }
     }
 
@@ -479,7 +690,12 @@ final class Triangle {
             log.write("dbg: \(type.rawValue) loc=\(ev.location) dy=\(ev.getDoubleValueField(.mouseEventDeltaY)) cap=\(captured)")
         }
         if type == NX_SYSDEFINED {
-            return captured && mediaKey(ev)
+            let eaten = captured && mediaKey(ev)
+            if let ns = NSEvent(cgEvent: ev), ns.subtype.rawValue == 8,
+               (ns.data1 & 0xFF00) >> 8 == 0x0A, (ns.data1 & 0x1) == 0 {
+                log.write("медиаклавиша \((ns.data1 & 0xFFFF0000) >> 16): \(eaten ? "-> Linux" : "-> Mac (ввод на Mac)")")
+            }
+            return eaten
         }
         if !captured { return watchEdge(type, ev) }
 
@@ -514,12 +730,14 @@ final class Triangle {
                 }
             }
             buttons[code] = down
+            if down && !rawKeys { macKeys.forPointer() }
             linkOut.send("B \(code) \(down ? 1 : 0)")
         case .scrollWheel:
             // Колесо мыши уже пришло «сырым» из HID (rawWheel) - сглаженную
             // LinearMouse прокрутку с инерцией на Linux не пускаем.  Тачпад
             // (без сырых щелчков рядом по времени) идёт как раньше.
             if CACurrentMediaTime() - rawWheelAt < RAW_WHEEL_HOLD_S { return true }
+            if !rawKeys { macKeys.forPointer() }
             let v = ev.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
             let h = ev.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
             let dv = Int((v * 120).rounded()), dh = Int((-h * 120).rounded())
@@ -527,12 +745,19 @@ final class Triangle {
         case .keyDown, .keyUp:
             if ev.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return true }
             let kc = ev.getIntegerValueField(.keyboardEventKeycode)
-            if let code = keymap[kc] { linkOut.send("K \(code) \(type == .keyDown ? 1 : 0)") }
+            if let code = keymap[kc] {
+                if rawKeys { linkOut.send("K \(code) \(type == .keyDown ? 1 : 0)") }
+                else { macKeys.key(kc, code: code, down: type == .keyDown) }
+            }
         case .flagsChanged:
             let kc = ev.getIntegerValueField(.keyboardEventKeycode)
             if kc == 57 {  // Caps Lock: на каждое переключение - нажатие и отпускание
                 linkOut.send("K 58 1"); linkOut.send("K 58 0")
+            } else if !rawKeys && [55, 54, 58, 61, 59, 62].contains(kc) {
+                macKeys.flags(cmd: flags.contains(.maskCommand), opt: flags.contains(.maskAlternate),
+                              ctrl: flags.contains(.maskControl))
             } else if let m = modMask[kc], let code = keymap[kc] {
+                if kc == 56 || kc == 60 { macKeys.shift = flags.contains(.maskShift) }
                 let down = (flags.rawValue & m) != 0
                 linkOut.send("K \(code) \(down ? 1 : 0)")
             }
@@ -671,6 +896,7 @@ final class Triangle {
         for t in types { mask |= CGEventMask(1) << CGEventMask(t.rawValue) }
         let cb: CGEventTapCallBack = { _, type, event, _ in
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                log.write("перехват ввода: macOS отключила перехват (\(type == .tapDisabledByTimeout ? "таймаут" : "ввод")), включаю снова")
                 if let t = triangle.tap { CGEvent.tapEnable(tap: t, enable: true) }
                 return Unmanaged.passUnretained(event)
             }
@@ -1346,6 +1572,8 @@ CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
 
 let rawWheel = RawWheel()
 rawWheel.start()
+let audioKeeper = AudioKeeper()
+audioKeeper.start()
 core.evaluateLink("старт")
 if !AXIsProcessTrusted() && core.isActive {
     // Один раз показываем системный запрос; дальше - пункт в меню.

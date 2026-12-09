@@ -820,18 +820,20 @@ su - zbuser -c "XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:pat
 # нажатие той же клавиши в течение 300 мс - клавиатура Mac «тупила».
 su - zbuser -c "XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus XDG_CURRENT_DESKTOP=GNOME gsettings set org.gnome.desktop.a11y.keyboard bouncekeys-enable false" \
     && log "клавиатура: bounce keys выключены" || log "ВНИМАНИЕ: не удалось выключить bounce keys"
-# Сочетания клавиш как на Mac (⌘ приходит с Mac как Super, ⌥ как Alt):
-# Ctrl+←/→ - столы, Ctrl+↑ и ⌘+пробел - обзор (Mission Control/Spotlight),
-# Ctrl+пробел - раскладка, ⌘Q - закрыть, ⌘M/⌘H - свернуть, ⌘⇧3/4/5 - снимки.
+# Сочетания клавиш как на Mac.  Ядро Mac переводит ⌘/⌥/⌃ само (класс MacKeys):
+# ⌘C/⌘V - Ctrl+Insert/Shift+Insert, ⌘+буква - Ctrl+буква, ⌥←/→ - Ctrl+←/→,
+# ⌃←/→ - Super+PageUp/PageDown (столы), ⌃↑ и ⌘Пробел - Super+пробел (обзор),
+# ⌘Q/⌘H/⌘M/⌘⇧3/4/5 - Super+то же.  Здесь - привязки GNOME для этих Super:
+# Ctrl+←/→ и Ctrl+↑ оставлены приложениям (переход по словам).
 su - zbuser -c 'export XDG_RUNTIME_DIR=/run/user/1001 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus XDG_CURRENT_DESKTOP=GNOME
 W=org.gnome.desktop.wm.keybindings; SH=org.gnome.shell.keybindings
-gsettings set $W switch-to-workspace-left  "[\"<Control>Left\", \"<Super>Page_Up\", \"<Super><Alt>Left\", \"<Control><Alt>Left\"]" &&
-gsettings set $W switch-to-workspace-right "[\"<Control>Right\", \"<Super>Page_Down\", \"<Super><Alt>Right\", \"<Control><Alt>Right\"]" &&
+gsettings set $W switch-to-workspace-left  "[\"<Super>Page_Up\", \"<Super><Alt>Left\", \"<Control><Alt>Left\"]" &&
+gsettings set $W switch-to-workspace-right "[\"<Super>Page_Down\", \"<Super><Alt>Right\", \"<Control><Alt>Right\"]" &&
 gsettings set $W switch-input-source "[\"<Control>space\"]" &&
 gsettings set $W switch-input-source-backward "[\"<Control><Alt>space\"]" &&
 gsettings set $W close "[\"<Alt>F4\", \"<Super>q\"]" &&
 gsettings set $W minimize "[\"<Super>h\", \"<Super>m\"]" &&
-gsettings set $SH toggle-overview "[\"<Control>Up\", \"<Super>space\"]" &&
+gsettings set $SH toggle-overview "[\"<Super>space\"]" &&
 gsettings set $SH screenshot "[\"<Shift>Print\", \"<Shift><Super>3\"]" &&
 gsettings set $SH show-screenshot-ui "[\"Print\", \"<Shift><Super>4\", \"<Shift><Super>5\"]"' \
     && log "клавиатура: сочетания как на Mac" || log "ВНИМАНИЕ: не удалось задать сочетания клавиш"
