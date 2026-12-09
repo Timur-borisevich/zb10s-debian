@@ -17,7 +17,9 @@ export GDK_BACKEND=wayland
 # 09.12.2026: родное 1280x800 H.264.  HiDPI 2560x1600 HEVC по Wi-Fi глючил
 # (Wi-Fi Mac: задержка до 159 мс, поток вчетверо больше); HiDPI остаётся
 # только у кабельного приёмника.
+# 09.12.2026, вечер: показ без буфера (-vsync no, sync=false), как у кабеля:
+# с буфером по меткам мышь «желировала».  Пики Wi-Fi дают короткие рывки.
 exec /usr/bin/stdbuf -oL -eL /usr/bin/uxplay -d -n "ZB10S WiFi" -nh -p \
     -m 02:5A:42:31:30:54 \
     -s 1280x800@30 -fps 30 -FPSdata \
-    -nofreeze -fs -as 0 -vd mppvideodec -vc videoconvert -vs waylandsink >> /tmp/uxplay-wifi.log 2>&1
+    -nofreeze -fs -as 0 -vsync no -vd mppvideodec -vc videoconvert -vs "waylandsink sync=false" >> /tmp/uxplay-wifi.log 2>&1
