@@ -53,10 +53,22 @@ def main():
         (f for f in os.listdir(src) if f.startswith("chunk-") and f.endswith(".gz")),
         key=lambda f: int(f[6:-3]),
     )
-    if not chunks:
-        raise SystemExit("чанки не найдены в %s" % src)
+    zst = sorted(f for f in os.listdir(src) if f.endswith(".img.zst"))
+    if not chunks and not zst:
+        raise SystemExit("ни чанков chunk-*.gz, ни образа *.img.zst в %s" % src)
 
     def raw_stream():
+        if zst:
+            # образ одним файлом zstd (снимается zstd -T4 на планшете, 09.12.2026)
+            proc = subprocess.Popen(["zstd", "-dc", os.path.join(src, zst[0])], stdout=subprocess.PIPE)
+            while True:
+                data = proc.stdout.read(BLOCK)
+                if not data:
+                    break
+                yield data
+            if proc.wait() != 0:
+                raise SystemExit("zstd: ошибка распаковки")
+            return
         for name in chunks:
             with gzip.open(os.path.join(src, name), "rb") as gz:
                 while True:
@@ -144,7 +156,7 @@ def main():
         if pos % (1 << 30) < BLOCK:
             print("  ... %d ГБ обработано" % (pos >> 30), flush=True)
 
-    manifest = {"source": os.path.abspath(src), "chunks": chunks,
+    manifest = {"source": os.path.abspath(src), "chunks": chunks or zst,
                 "disk_bytes": pos, "sector": SECTOR, "partitions": []}
     for t in targets:
         if t["key"] == "rootfs":

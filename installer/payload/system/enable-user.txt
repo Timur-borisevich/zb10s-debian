@@ -2,9 +2,6 @@
 # install.sh создаёт симлинки в ~/.config/systemd/user/<цель>.wants/.
 rk-audio-pro.service default.target
 uxplay.service default.target
+zb-autorotate.service default.target
 zb-ext-opts.service default.target
-zb-lisgd.service default.target
-zb-mic-demand.service default.target
-zb-mic-uac2.service default.target
 zb-usb-role-watch.service default.target
-zb-mic-guard.timer timers.target

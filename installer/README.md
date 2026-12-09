@@ -1,11 +1,11 @@
 # Установщик ZB10S (RK3562) — два режима
 
-Каталог собран 08.12.2026 из золотой сборки планшета ZB10S (Debian trixie, ядро 6.1.162).
+Каталог пересобран 09.12.2026 из золотой сборки планшета ZB10S (Debian trixie, ядро 6.1.162).
 
 | Режим | Что делает | Размер | Когда нужен |
 |---|---|---|---|
-| 1 — `flash-maskrom.sh` | прошивка с Mac через `rkdeveloptool` по точным LBA | `images/` ≈ 3,4 ГБ | планшет не загружается / нужна чистая система |
-| 2 — `install.sh` | накат скриптов, юнитов, конфигов и настроек поверх живого Debian | `payload/` ≈ 5,4 МБ | система загружается, нужно привести её к золотому виду |
+| 1 — `flash-maskrom.sh` | прошивка с Mac через `rkdeveloptool` по точным LBA | `images/` ≈ 3,7 ГБ | планшет не загружается / нужна чистая система |
+| 2 — `install.sh` | накат скриптов, юнитов, конфигов и настроек поверх живого Debian | `payload/` ≈ 5,8 МБ | система загружается, нужно привести её к золотому виду |
 
 ## Состав каталога
 
@@ -13,7 +13,7 @@
 flash-maskrom.sh              режим 1: прошивка с Mac
 install.sh                    режим 2: накат на живой Debian
 images/                       idbloader.img, uboot.img, boot.img, rootfs.img.gz, manifest.json
-payload/tree/                 424 файла, которые копируются в / и в домашний каталог
+payload/tree/                 440 файлов, которые копируются в / и в домашний каталог
 payload/dconf/gnome.dconf     обезличенный дамп настроек GNOME (без Wi-Fi-паролей)
 payload/system/*.txt          списки: что включить, что замаскировать, какие юниты пользователя
 payload/packages/*.txt        списки пакетов (нужные, ручные, точные версии)
@@ -33,7 +33,8 @@ tools/bin/rkdeveloptool       уже собранный бинарник (macOS 
 
 ### Что лежит в `images/`
 
-Разделы вырезаны из полного образа диска `full-image-20261208` (31 268 536 320 байт)
+Разделы вырезаны из полного образа диска `full-image-20261209/mmcblk2.img.zst` (31 268 536 320 байт,
+sha256 всего диска `bdf45dcde5a5f5cebd9b00655a83ff2fc2896c978653fa719730fe2b9924e219`)
 по его же таблице разделов GPT. Смещения — из `images/manifest.json`:
 
 | раздел | файл | первый LBA | размер (сырой) | sha256 сырых данных |
@@ -41,9 +42,9 @@ tools/bin/rkdeveloptool       уже собранный бинарник (macOS 
 | idbloader | `idbloader.img` | 64 | 313 344 | `e26752af5eb70346b5ccd5059fc25cf0897afbb1cf5113b915c8fdcecc4c8b0f` |
 | uboot | `uboot.img` | 16 384 | 4 194 304 | `d3fd755fed0365c681a5798d80ae45835da7d8c3a4ac93adc7c10a3009abc631` |
 | boot | `boot.img` | 32 768 | 268 435 456 | `8226fe0965b3089347aab81fa995c0142fbf0f304dad6c9fa5b48c66895d6379` |
-| rootfs | `rootfs.img.gz` | 557 056 | 30 983 306 752 | `f4763418aa732d75c2ce90a4e0ff25ba53edb775131331c0f1c9fdc55c8e0ada` |
+| rootfs | `rootfs.img.gz` | 557 056 | 30 983 306 752 | `b8844c35a68ea3f1` (полная сумма — в `images/manifest.json`) |
 
-`rootfs.img.gz` весит 3,38 ГБ вместо 28,9 ГБ: свободное место сжато gzip, сырой размер
+`rootfs.img.gz` весит 3,69 ГБ вместо 28,9 ГБ: свободное место сжато gzip, сырой размер
 раздела сохранён, поэтому смещения LBA не меняются. Таблица разделов (GPT) не трогается —
 пишутся только данные разделов.
 
@@ -66,7 +67,7 @@ tools/bin/rkdeveloptool       уже собранный бинарник (macOS 
 
 ### Загрузчик для Maskrom
 
-**В образе загрузчика нет.** В `full-image-20261208` есть только разделы `idbloader` и
+**В образе загрузчика нет.** В полном образе есть только разделы `idbloader` и
 `uboot`; файла `MiniLoaderAll.bin` / `rk3562_spl_loader_*.bin` нет ни в образе, ни на SSD,
 ни на планшете. Поэтому:
 
@@ -105,9 +106,9 @@ cd "/Volumes/SSD 1TB/zb10s-installer"
 
 1. Образ снят с **живой** системы, поэтому первой загрузке может понадобиться
    `e2fsck -fy /dev/mmcblk2p4` (делается с внешнего носителя).
-2. Образ — состояние на 08.12.2026: в нём **нет** `zb-gpu-minfreq.service`, а
-   `uxplay-watchdog.py` ещё со старой ошибкой (`"active" in "inactive"`). После первой
-   загрузки накатите режим 2 — `install.sh` приведёт систему к актуальному виду.
+2. Образ — состояние на 09.12.2026, 22:24 (ядро Mac v2, жесты, камеры, GPU 600 МГц,
+   микрофон «ZB10S Tablet Mic»). idbloader, uboot и boot побайтно совпадают со сборкой
+   08.12.2026, изменился только rootfs.
 3. Разделы `mmcblk2boot0/boot1` и раздел данных `mmcblk0` (`/mnt/sdcard`) режим 1 не трогает.
 
 ---
@@ -190,9 +191,12 @@ adb shell '/root/zb-installer-backup-<дата-время>/rollback.sh'
 ```bash
 cd "/Volumes/SSD 1TB/zb10s-installer"
 
-# образы разделов из полного образа диска (нужно ~29 ГБ на запись, идёт ~10 минут)
+# полный образ eMMC с планшета (zstd на 4 ядрах, по USB ~9 минут):
+#   на планшете: cat /dev/mmcblk2 | zstd -T4 -1 -c | busybox nc -l -p 9021
+#   на Mac:      nc -d 192.168.7.2 9021 > .../full-image-YYYYMMDD/mmcblk2.img.zst
+# образы разделов из полного образа диска (chunk-*.gz или *.img.zst, ~6 минут)
 python3 tools/extract-partitions.py \
-  "/Volumes/SSD 1TB/zb10s-golden-build/full-image-20261208" images
+  "/Volumes/SSD 1TB/zb10s-golden-build/full-image-20261209" images
 
 # payload: вытянуть с планшета в .stage и собрать
 # (tar с путями usr/local/bin, usr/local/sbin, etc/..., home/<user>/... )
@@ -233,7 +237,7 @@ python3 tools/build-payload.py .stage payload
 
 Не выкладываются (см. `installer/.gitignore`):
 
-- `images/` — образы разделов, 3,4 ГБ;
+- `images/` — образы разделов, 3,7 ГБ;
 - `payload/tree/` — снятые с планшета файлы, включая модули ядра `.ko` и PNG тем Plymouth;
 - `tools/bin/` — собранный `rkdeveloptool`.
 

@@ -25,7 +25,7 @@ last-window-size=(732, 480)
 [org/gnome/cheese]
 brightness=0.0
 burst-delay=1000
-camera='ZB10S Front Camera'
+camera='ZB10S Front Camera (V4L2)'
 contrast=0.99137931034482762
 hue=0.0
 photo-x-resolution=1600
@@ -36,7 +36,7 @@ video-x-resolution=1600
 video-y-resolution=1200
 
 [org/gnome/control-center]
-last-panel='power'
+last-panel='multitasking'
 window-state=(980, 640, true)
 
 [org/gnome/desktop/a11y/applications]
@@ -45,7 +45,7 @@ screen-magnifier-enabled=false
 screen-reader-enabled=false
 
 [org/gnome/desktop/a11y/keyboard]
-bouncekeys-enable=true
+bouncekeys-enable=false
 
 [org/gnome/desktop/app-folders]
 folder-children=['System', 'Utilities', 'YaST', 'Pardus']
@@ -86,7 +86,7 @@ interval-seconds=uint32 1800
 play-sound=true
 
 [org/gnome/desktop/input-sources]
-mru-sources=[('xkb', 'ru'), ('xkb', 'us')]
+mru-sources=[('xkb', 'us'), ('xkb', 'ru')]
 sources=[('xkb', 'ru'), ('xkb', 'us')]
 xkb-options=['grp:alt_shift_toggle', 'compose:lwin']
 
@@ -142,15 +142,31 @@ event-sounds=true
 theme-name='__custom'
 
 [org/gnome/desktop/wm/keybindings]
-switch-input-source=['<Super>space']
-switch-input-source-backward=['<Control>space']
+close=['<Alt>F4', '<Super>q']
+minimize=['<Super>h', '<Super>m']
+switch-input-source=['<Control>space']
+switch-input-source-backward=['<Control><Alt>space']
 switch-to-workspace-2=['<Control><Alt>2']
+switch-to-workspace-left=['<Super>Page_Up', '<Super><Alt>Left', '<Control><Alt>Left']
+switch-to-workspace-right=['<Super>Page_Down', '<Super><Alt>Right', '<Control><Alt>Right']
 
 [org/gnome/desktop/wm/preferences]
 button-layout='appmenu:minimize,maximize,close'
+num-workspaces=3
 
 [org/gnome/evolution-data-server]
 migrated=true
+
+[org/gnome/gedit/state/window]
+bottom-panel-size=140
+height=700
+maximized=false
+side-panel-active-page='GeditWindowDocumentsPanel'
+side-panel-size=200
+width=900
+
+[org/gnome/mutter]
+dynamic-workspaces=false
 
 [org/gnome/nautilus/preferences]
 default-folder-viewer='icon-view'
@@ -184,14 +200,14 @@ sleep-inactive-battery-type='nothing'
 app-picker-layout=[{'system-config-printer.desktop': <{'position': <0>}>, 'tablet-dock.desktop': <{'position': <1>}>, 'chrome-agimnkijcaahngcdmfeangaknmldooml-Default.desktop': <{'position': <2>}>, 'org.freedesktop.MalcontentControl.desktop': <{'position': <3>}>}]
 development-tools=true
 disable-user-extensions=false
-disabled-extensions=['window-buttons@zb10s', 'zb-appdiag@local', 'zb-ws-sm@local', 'zb-diag@local']
-enabled-extensions=['zb-ws-watch@local', 'touchpad-gesture-customization@coooolapps.com', 'osk-fullwidth@zb10s', 'window-close-always@zb10s', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'just-perfection-desktop@just-perfection', 'dash-to-dock@micxgx.gmail.com']
+disabled-extensions=['window-buttons@zb10s', 'zb-appdiag@local', 'zb-diag@local']
+enabled-extensions=['touchpad-gesture-customization@coooolapps.com', 'osk-fullwidth@zb10s', 'window-close-always@zb10s', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'just-perfection-desktop@just-perfection', 'dash-to-dock@micxgx.gmail.com', 'zb-ipad-gestures@zb10s', 'zb-ws-watch@local']
 favorite-apps=['chromium.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Console.desktop', 'org.gnome.Screenshot.desktop', 'org.pulseaudio.pavucontrol.desktop', 'vlc.desktop', 'org.telegram.desktop.desktop']
 last-selected-power-profile='power-saver'
 welcome-dialog-last-shown-version='48.7'
 
 [org/gnome/shell/extensions/dash-to-dock]
-autohide=true
+autohide=false
 dash-max-icon-size=48
 dock-fixed=false
 dock-position='BOTTOM'
@@ -202,9 +218,15 @@ show-mounts=false
 [org/gnome/shell/extensions/just-perfection]
 window-preview-close-button=true
 
+[org/gnome/shell/keybindings]
+screenshot=['<Shift>Print', '<Shift><Super>3']
+show-screenshot-ui=['Print', '<Shift><Super>4', '<Shift><Super>5']
+toggle-overview=['<Super>space']
+
 [org/gnome/software]
-check-timestamp=int64 1796718812
+check-timestamp=int64 1796829926
 first-run=false
+flatpak-purge-timestamp=int64 1796727119
 update-notification-timestamp=int64 1796718831
 
 [org/gnome/system/location]

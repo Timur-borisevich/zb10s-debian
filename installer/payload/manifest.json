@@ -143,7 +143,7 @@
   {
    "path": "etc/systemd/system/rk-backlight-setup.service",
    "mode": "0o644",
-   "sha256": "d96427e4bc55be9a340c6e1335cbcd0a7dd54f4893be2feafde4475f871ac005"
+   "sha256": "b0fbc458a7f3097ef415545afc56a8d10ad904e92a77554cb90744c9219c45f1"
   },
   {
    "path": "etc/systemd/system/rk-battery-gauge-fix.service",
@@ -193,7 +193,7 @@
   {
    "path": "etc/systemd/system/rk-virtual-keyboard.service",
    "mode": "0o644",
-   "sha256": "8d23cdabc09f05fbcea8a264ab3b90909ccb2aa74bc2b2e3b15db6d490b1e8d8"
+   "sha256": "bc17303ed57e1ef1e6236341628536b0b42ba2c9057991f7c08eec2d3c81f2fd"
   },
   {
    "path": "etc/systemd/system/rk817-charge-kick.service",
@@ -246,11 +246,6 @@
    "sha256": "2a415f4b7a5daf67d6f10edb7f7dd6d5b8219f4c11302a9cdb897f29afbd3a9b"
   },
   {
-   "path": "etc/systemd/system/zb-brightness-governor.service",
-   "mode": "0o644",
-   "sha256": "e6b9513a25a397dbfea2148baf3636c57e22f734c8681986a44c934359a62935"
-  },
-  {
    "path": "etc/systemd/system/zb-cpufreq.service",
    "mode": "0o644",
    "sha256": "0b5d7a0b5ed860cb34a64f8a37976823486315c0f6df2d4bc217411dd31ed7c8"
@@ -263,12 +258,12 @@
   {
    "path": "etc/systemd/system/zb-gpu-minfreq.service",
    "mode": "0o644",
-   "sha256": "3257a09a54ea964191ff113fbeea5895e0508c45e0c46ff70946440dac3c3371"
+   "sha256": "11f8fc40a95c9356c56e4a0c08deea68a5e5441a8c1c5ad6ba28c82b2e7f7a96"
   },
   {
    "path": "etc/systemd/system/zb-hide-raw-video.service",
    "mode": "0o644",
-   "sha256": "ea63c67a336715e4123b684c179d7664558087929024521b7daaae7229c5e06c"
+   "sha256": "41db6d7f080c5d7f3a9de5676e542a49c02ef7a2aaac3a0469ca7a937f6e5530"
   },
   {
    "path": "etc/systemd/system/zb-input-current.service",
@@ -289,11 +284,6 @@
    "path": "etc/systemd/system/zb-screen-guard.service",
    "mode": "0o644",
    "sha256": "3884af0fd5eabe1a0b587440a7f3a5444e437bb195864c685047c4fbf7135e91"
-  },
-  {
-   "path": "etc/systemd/system/zb-screen-guard.service.d/zb-idle.conf",
-   "mode": "0o644",
-   "sha256": "d05464151140a82151be5cecf79f0da4227af6d06ca2abb6cb336a4eef0eeff2"
   },
   {
    "path": "etc/systemd/system/zb-usb-guard.service",
@@ -329,11 +319,6 @@
    "path": "etc/systemd/user/zb-autorotate.service",
    "mode": "0o644",
    "sha256": "064ad1617047449d35d0205ae500fbd7dd84351dfb7d7a5af97a29c47f9db408"
-  },
-  {
-   "path": "etc/udev/rules.d/55-zb-mic-kill.rules",
-   "mode": "0o644",
-   "sha256": "06b455bb78525b2e6983f9c3dd9db1f30ff96594e3b7fc6a220311f408bcf64d"
   },
   {
    "path": "etc/udev/rules.d/65-joystick-fix.rules",
@@ -386,14 +371,44 @@
    "sha256": "de1dabeafe97b47fc9c5b2a964bfc3e87c0ecbae056c1d458757efb13987113a"
   },
   {
+   "path": "etc/xdg/autostart/at-spi-dbus-bus.desktop",
+   "mode": "0o644",
+   "sha256": "193c665542076f0305b6204c6c94f22280857e36bbf4670de50d1e0ddf6d3042"
+  },
+  {
    "path": "etc/xdg/autostart/blueman.desktop",
    "mode": "0o644",
    "sha256": "07308cfd2347d43a9264a23e3a02b5ea96f766979fb51a5d6966e2a293c0b3d0"
   },
   {
+   "path": "etc/xdg/autostart/gnome-keyring-pkcs11.desktop",
+   "mode": "0o644",
+   "sha256": "f513522130aaad3b955a420141282f0dff844d379cb30fbfc9d055da52e66857"
+  },
+  {
+   "path": "etc/xdg/autostart/gnome-keyring-secrets.desktop",
+   "mode": "0o644",
+   "sha256": "92f84dbdd481de96e4e5cad71ee0187ad0b3d990110a7206dc939eb97162f1c0"
+  },
+  {
+   "path": "etc/xdg/autostart/gnome-keyring-ssh.desktop",
+   "mode": "0o644",
+   "sha256": "4770a96acea337871c0c3cf0216dd7a0c0d2f03dfa813b0dea0a27a8279db130"
+  },
+  {
+   "path": "etc/xdg/autostart/im-launch.desktop",
+   "mode": "0o644",
+   "sha256": "c059a5f33bdaaa9514534591bf148f150e8d7d20c5168cf0a5c08c0f671cd12c"
+  },
+  {
    "path": "etc/xdg/autostart/localsearch-3.desktop",
    "mode": "0o644",
    "sha256": "76b9dff9b4ef0d2f3c5c04b5d0d9993cd1345d5da690af5d41e261f0ba7db633"
+  },
+  {
+   "path": "etc/xdg/autostart/nm-applet.desktop",
+   "mode": "0o644",
+   "sha256": "48e5973fa064e96ca857659c2cc665295ba49f3b5cfeef630132fbf8609b34d3"
   },
   {
    "path": "etc/xdg/autostart/org.gnome.Evolution-alarm-notify.desktop",
@@ -411,9 +426,44 @@
    "sha256": "4e8c69876f4b5154d6b92a494706951f2af6ac2faf964699523caa2991d0a0ec"
   },
   {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Datetime.desktop",
+   "mode": "0o644",
+   "sha256": "880c0a06c585259ab2b516f7fa5f5cc56acf09e8d5109f30d1a582c96cce24eb"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Housekeeping.desktop",
+   "mode": "0o644",
+   "sha256": "15d4a2a6e603689f15677e011b2a3f5d0ebd5dae1a0bfa526543599f2aa1bbb4"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Keyboard.desktop",
+   "mode": "0o644",
+   "sha256": "5a54fe2c5ecf33b1eab1a3836701a65b850a885f41121a2fe63f8ca6b26a4088"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.MediaKeys.desktop",
+   "mode": "0o644",
+   "sha256": "3e818c88fb006dd030ecc2188a16a6943bd746134cdb0b7f63a63a00b717f5cd"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Power.desktop",
+   "mode": "0o644",
+   "sha256": "b12e33af5d03c0840b64c24a8664bd7578eb9923886f454ea3b582d18128fc2c"
+  },
+  {
    "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.PrintNotifications.desktop",
    "mode": "0o644",
    "sha256": "8e5789dd33806f5844fb72ede9482d9ca9bd17eee0624b2fb3d04e0fc93394d6"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Rfkill.desktop",
+   "mode": "0o644",
+   "sha256": "292e4bc13ced382363848d979e31d184e3bb1349a87a9ed2cc409c2c13c3b7ae"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.ScreensaverProxy.desktop",
+   "mode": "0o644",
+   "sha256": "6b63909b257be6656cbe0cb957bbc2bd0be0176b73a8e5bc59602ff61b46d110"
   },
   {
    "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Sharing.desktop",
@@ -426,6 +476,11 @@
    "sha256": "4f2011acf55064f45265edfd551dda5fe17d00cb190b8960673a136ee0e50c20"
   },
   {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Sound.desktop",
+   "mode": "0o644",
+   "sha256": "cb2b3ca1c55cf4be3bb8a9333523410fe29012fc763c2eb58d107371122c3076"
+  },
+  {
    "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.UsbProtection.desktop",
    "mode": "0o644",
    "sha256": "7adae433858b75ce8478db8a9ef04149a46c734d8e694669f4b34949d62fdc7f"
@@ -436,6 +491,31 @@
    "sha256": "6403d0f782c8260dc4597ceb4014579776fdd4fd9ebf57a19e411fac723e902a"
   },
   {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.Wwan.desktop",
+   "mode": "0o644",
+   "sha256": "7028953abc16507333101d273e614f4fbb2fb01fdadea44b9af94f24ec1a1e62"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.SettingsDaemon.XSettings.desktop",
+   "mode": "0o644",
+   "sha256": "2fd0f728bb7bd5d5154d63b6e67dd1ef1abda782c7115653b42cbffff09155ed"
+  },
+  {
+   "path": "etc/xdg/autostart/org.gnome.Software.desktop",
+   "mode": "0o644",
+   "sha256": "98bb5a5ee3b20a7991894f68dff039efabbee27dc93a88670b8ddff377b7cc73"
+  },
+  {
+   "path": "etc/xdg/autostart/polkit-mate-authentication-agent-1.desktop",
+   "mode": "0o644",
+   "sha256": "0df16278d214c66b50004249346f07eb6a3a644884b4a243b6657c357a4d3851"
+  },
+  {
+   "path": "etc/xdg/autostart/polkit-ukui-authentication-agent-1.desktop",
+   "mode": "0o644",
+   "sha256": "b61269b7ae488cc30e68d7587ff1df8c06666ed5f635794b1ca2d663ad9ac66c"
+  },
+  {
    "path": "etc/xdg/autostart/powerdevil.desktop",
    "mode": "0o644",
    "sha256": "82784961a57631bcff51a8de2407746a98aedd3762c49a495b8bd9f7ddcbd86a"
@@ -444,6 +524,36 @@
    "path": "etc/xdg/autostart/print-applet.desktop",
    "mode": "0o644",
    "sha256": "c709337054a93723e7c2d6129f9b5a5eec7da30e75a2cec51b87a51a250f1f78"
+  },
+  {
+   "path": "etc/xdg/autostart/rk-audio-session-fix.desktop",
+   "mode": "0o644",
+   "sha256": "13d484def242f25cf81f1e8f3671d159409b797a33f5cb67a9f0bff64c134270"
+  },
+  {
+   "path": "etc/xdg/autostart/rk-polkit-agent.desktop",
+   "mode": "0o644",
+   "sha256": "c0bc9fbbf0619c533cd71ef689b33c6d1155aaa45832ae57cd9c7e1761a5c2a8"
+  },
+  {
+   "path": "etc/xdg/autostart/user-dirs-update-gtk.desktop",
+   "mode": "0o644",
+   "sha256": "7ce4e6c0eabccf3302598d2538aa2983f6f8a69a0030d8bcb87bbe0af8f914a9"
+  },
+  {
+   "path": "etc/xdg/autostart/xdg-user-dirs-kde.desktop",
+   "mode": "0o644",
+   "sha256": "d9d40b08a6211d38962f831847533420c6f068f9cd6d1cbf7b7777213fcc2c0c"
+  },
+  {
+   "path": "etc/xdg/autostart/xdg-user-dirs.desktop",
+   "mode": "0o644",
+   "sha256": "ea05f42fe125aaa3fade8ec6b2b3addbd2754dcf4d8b309dc33f6cdf983f24ba"
+  },
+  {
+   "path": "etc/zb10s/mic.conf",
+   "mode": "0o644",
+   "sha256": "4e355bd24fba085a17e13a4e8c9392878b2a88f450925fd4480d0957f7b901ac"
   },
   {
    "path": "home/USER/.config/autostart/geoclue-demo-agent.desktop.disabled",
@@ -459,11 +569,6 @@
    "path": "home/USER/.config/autostart/maliit-keyboard.desktop",
    "mode": "0o644",
    "sha256": "a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670"
-  },
-  {
-   "path": "home/USER/.config/autostart/org.gnome.Software.desktop.disabled",
-   "mode": "0o644",
-   "sha256": "97c49d6a8545e622774e02fbe3486be6b357fd9cd5d3eb5208a9205652c69240"
   },
   {
    "path": "home/USER/.config/autostart/phosh-autorotate.desktop",
@@ -483,7 +588,12 @@
   {
    "path": "home/USER/.config/rk-audio/volume.env",
    "mode": "0o644",
-   "sha256": "afd9cab8e3d6c3d0d308a92c095ac44e781451d1346163588dce781cb36d8617"
+   "sha256": "4c1a025c8b32604b15e5bc7cfc795387c55c0d4114238c9ae2ee240e5ddfe110"
+  },
+  {
+   "path": "home/USER/.config/systemd/user/org.gnome.Shell@wayland.service.d/zb-plymouth.conf",
+   "mode": "0o644",
+   "sha256": "f64d086ee92517d6e38be4f579fb8bd1f43495c870441d8aff6d4f5185b77663"
   },
   {
    "path": "home/USER/.config/systemd/user/phosh-volume-keys.service",
@@ -534,31 +644,6 @@
    "path": "home/USER/.config/systemd/user/zb-ext-opts.service",
    "mode": "0o644",
    "sha256": "364b5c2761adb99a6f16534620b7789aedbe062d861f55f096f345fea2e70f42"
-  },
-  {
-   "path": "home/USER/.config/systemd/user/zb-lisgd.service",
-   "mode": "0o644",
-   "sha256": "bc4816315ed0193deee124c67d9b6cfd2762576ecba30d15406855e9748b35a0"
-  },
-  {
-   "path": "home/USER/.config/systemd/user/zb-mic-demand.service",
-   "mode": "0o644",
-   "sha256": "47230e78edc732be56d4c90163365d8d8f232a360417582179e88d984ea272c4"
-  },
-  {
-   "path": "home/USER/.config/systemd/user/zb-mic-guard.service",
-   "mode": "0o644",
-   "sha256": "061917b2bf38186c1f33ae1558e565b539fe557f0b0d52b1009abc569c77990a"
-  },
-  {
-   "path": "home/USER/.config/systemd/user/zb-mic-guard.timer",
-   "mode": "0o644",
-   "sha256": "594d193a683625a760f10176e8096df0350d6c3e5cb144549925c09ed9f5f194"
-  },
-  {
-   "path": "home/USER/.config/systemd/user/zb-mic-uac2.service",
-   "mode": "0o644",
-   "sha256": "0fa75573b725a090b7a52537b17a1270fb47209e68e747f999aae05f11663be2"
   },
   {
    "path": "home/USER/.config/systemd/user/zb-usb-role-watch.service",
@@ -616,26 +701,6 @@
    "sha256": "9651ee3c86cf48219b168adfc52255eeda8726d9b2820ec5428c66f0a566f059"
   },
   {
-   "path": "home/USER/.local/bin/zb-mic-demand.sh",
-   "mode": "0o755",
-   "sha256": "55be998d66cdd8af390de41af288898e9c971e1009aa0c8c3c2a601b42fecb6a"
-  },
-  {
-   "path": "home/USER/.local/bin/zb-mic-guard.sh",
-   "mode": "0o755",
-   "sha256": "92337f9bbdb1b28c58a3e6f624178a63a78db8eb6809e470ad96150f11363cf7"
-  },
-  {
-   "path": "home/USER/.local/bin/zb-mic-level.sh",
-   "mode": "0o755",
-   "sha256": "745940cc055fb874d42687bd5193eb9b0772c3a3368ea8c91e97e598a08d3712"
-  },
-  {
-   "path": "home/USER/.local/bin/zb-mic-uac2.sh",
-   "mode": "0o755",
-   "sha256": "6a24453fd48112baaf95d6a547344bce01f5e25f9db4765e684858a409fd1a5f"
-  },
-  {
    "path": "home/USER/.local/bin/zb-portal-accept.py",
    "mode": "0o755",
    "sha256": "b30db2d34435a40bd997319b78bce827eba5230cc7df97d1e126e33c815bdb67"
@@ -659,11 +724,6 @@
    "path": "home/USER/.local/bin/zb-usb-role-watch.sh",
    "mode": "0o755",
    "sha256": "c5e2c8bbfda72efff9232a11a7fbaea9ac2a13ae12c65ba812e049c796b651ec"
-  },
-  {
-   "path": "home/USER/.local/bin/zb-ws-bridge-send.py",
-   "mode": "0o755",
-   "sha256": "637e1ef4d2634c997fc16340850dd1020d9169f713404820a8262b870ee77fce"
   },
   {
    "path": "home/USER/.local/share/applications/chrome-agimnkijcaahngcdmfeangaknmldooml-Default.desktop",
@@ -1093,7 +1153,7 @@
   {
    "path": "home/USER/.local/share/gnome-shell/extensions/window-close-always@zb10s/extension.js",
    "mode": "0o644",
-   "sha256": "7e698eb3574da1578074175e0b2c0e82820f417a60e80e87dc4560af7d4f0074"
+   "sha256": "ee329bda68af6c03bb1afb1b93e5d21c38d6844ac77bf94cf796c154eb3ff44a"
   },
   {
    "path": "home/USER/.local/share/gnome-shell/extensions/window-close-always@zb10s/metadata.json",
@@ -1116,9 +1176,19 @@
    "sha256": "b4608fda05141c08577c440e5d129fa0fd61f6d36f5f1a3a89d4ec49cc868772"
   },
   {
+   "path": "home/USER/.local/share/gnome-shell/extensions/zb-ipad-gestures@zb10s/extension.js",
+   "mode": "0o644",
+   "sha256": "6404f0c3a8aa2dfc47ca03f6e9412c6917f3299c67e83b9da3bf69bddffd0027"
+  },
+  {
+   "path": "home/USER/.local/share/gnome-shell/extensions/zb-ipad-gestures@zb10s/metadata.json",
+   "mode": "0o644",
+   "sha256": "93be984198f5e14d8f39ebf7e7e1312b5de0caeefd3f2086203e278c68382298"
+  },
+  {
    "path": "home/USER/.local/share/gnome-shell/extensions/zb-ws-sm@local/extension.js",
    "mode": "0o644",
-   "sha256": "4ddf59ae2d7fe135bd99dd3c83c08021a3c39326e657afb9481e8a313dd3340e"
+   "sha256": "38920d2885eff54101bd3e8e1f1fb797022196085be291be866f005ae99d9ded"
   },
   {
    "path": "home/USER/.local/share/gnome-shell/extensions/zb-ws-sm@local/metadata.json",
@@ -1128,7 +1198,7 @@
   {
    "path": "home/USER/.local/share/gnome-shell/extensions/zb-ws-watch@local/extension.js",
    "mode": "0o644",
-   "sha256": "e8615b04307840e478ea808344a9a3f41a18bb9b38acd6e640d860706fb851e7"
+   "sha256": "ed11bd8564d5de96c7fb9cf8035fe3dbb3192cdd4a35baff8ef2d677b4f93969"
   },
   {
    "path": "home/USER/.local/share/gnome-shell/extensions/zb-ws-watch@local/metadata.json",
@@ -1143,7 +1213,7 @@
   {
    "path": "home/USER/uxplay-wifi-run.sh",
    "mode": "0o755",
-   "sha256": "c1b0d0699f76340a5cb224178abef539d094d89e31e32b5753b7aad0210d8601"
+   "sha256": "b66da51b693ebb24b6063dc2b32e1b0e7085c9d7dc2bb8e0278c34fc968dfae7"
   },
   {
    "path": "lib/modules/6.1.162/extra/gc02m1.ko",
@@ -1173,7 +1243,7 @@
   {
    "path": "lib/modules/6.1.162/extra/usb_f_uac2b.ko",
    "mode": "0o644",
-   "sha256": "d4c2ea9028a325d33f45fb9357a0d538966081c3d2fea2773a7311706221fdc4"
+   "sha256": "da679d60165f5601fff98973912fa7d357c7c5ca0df67716849f65495c01849d"
   },
   {
    "path": "lib/modules/6.1.162/extra/usbnet.ko",
@@ -1188,17 +1258,17 @@
   {
    "path": "root/usb-gadget.sh",
    "mode": "0o755",
-   "sha256": "3a5934abeb54aa80e3ffc514fc89e2febbfdb05adfee8a07a4993b5e66cbde7d"
+   "sha256": "33325d9d6babbe231ba0629ab397cc09e500aff12f429943b6c922841fe88bb4"
   },
   {
    "path": "root/uvc-setup.py",
    "mode": "0o644",
-   "sha256": "0a2654db6335c9e6b3bd4359f1802756a67cc6608494deabe642d4b2c3b02100"
+   "sha256": "9ee01ea1121470ea69664fb0d065f53001375de69c6d6d5af2b16761fbae7380"
   },
   {
    "path": "root/zbcam-stream.py",
-   "mode": "0o755",
-   "sha256": "85cc565f07fa6be7c942c564d8f9687719511ab6a5edfaffb35dd91a7d8913c4"
+   "mode": "0o644",
+   "sha256": "3715504e706fe889a1e0338b1260b6cb88f921d1ac3f4bd980a8f479521452b5"
   },
   {
    "path": "usr/local/bin/config_isp",
@@ -1276,11 +1346,6 @@
    "sha256": "49128f38e9dcc495abbee3f7564fa7922b86934e2533f5157bb66323606f4c09"
   },
   {
-   "path": "usr/local/bin/zb-brightness-governor.py",
-   "mode": "0o644",
-   "sha256": "d352c3e17cc9263d27d37c6f919177b706f09b5c62eedcf0511c8fe6b2a839d0"
-  },
-  {
    "path": "usr/local/bin/zb-current-ws.py",
    "mode": "0o755",
    "sha256": "35369780407b5f76ecf9ca1018c8b7bfde4b0e176532fb7156da51e9dbd38774"
@@ -1306,9 +1371,14 @@
    "sha256": "cf9ce43397b01956463e8f783dd2c9d3c07b027e3dd0607c134d8cc8ea189a4c"
   },
   {
-   "path": "usr/local/bin/zb-lisgd",
+   "path": "usr/local/bin/zb-link.py",
+   "mode": "0o644",
+   "sha256": "a0898ca718dcdde11122d123f80fc820db316a91875b4ac62e5e64a6af023160"
+  },
+  {
+   "path": "usr/local/bin/zb-mic",
    "mode": "0o755",
-   "sha256": "5fd5ebe685c29d5e9e8b857351a893f62b453197d3d51f0a1488b91f729394c6"
+   "sha256": "abd7001cce9be49d4b4dd651eca9de57aae9c795be0f1179c11568652ecc57f7"
   },
   {
    "path": "usr/local/bin/zb-powerkey.py",
@@ -1318,12 +1388,22 @@
   {
    "path": "usr/local/bin/zb-screen-guard.py",
    "mode": "0o755",
-   "sha256": "3190c1fff445009a2e6f5daa74497a49da74573af3a386bd524dab8beeafe304"
+   "sha256": "8aef1265b0fcba3d651501b05eed787c99ecd32717f9fbdf70b0549a6d827d14"
   },
   {
    "path": "usr/local/bin/zb-transform",
    "mode": "0o755",
    "sha256": "9039824b21e7100894fd7de88f86e545936136065017ad585ffa77fbc47333ea"
+  },
+  {
+   "path": "usr/local/bin/zb-widget.py",
+   "mode": "0o755",
+   "sha256": "0f9803f43a7687a00e89a93c856583fbe6ee742b8660f250007bb1985fdbac7b"
+  },
+  {
+   "path": "usr/local/bin/zbcam-uvc",
+   "mode": "0o755",
+   "sha256": "58eb1cb2040a236b5e9c4b0449c81075204f6695924e5ec081d0363acd698465"
   },
   {
    "path": "usr/local/sbin/rk-apply-update.sh",
@@ -1368,7 +1448,7 @@
   {
    "path": "usr/local/sbin/rk-power-profile-sync.sh",
    "mode": "0o755",
-   "sha256": "6b00843f30607ed7a9ed4160dab7c5d71bff339e1fd062c72e4d0e953fc2ce0e"
+   "sha256": "4ff0bd514e4d6305a5ebcd31670ccb5f5ff2e0286f24f5b1b0551a6cfaa00556"
   },
   {
    "path": "usr/local/sbin/rk-power-tune.sh",
@@ -1391,6 +1471,11 @@
    "sha256": "5efd66d5844ed9fde6d9eaedd18c904bdba3fdc8a74bc55dfdb0ae0a6ea5dfd5"
   },
   {
+   "path": "usr/local/sbin/zb-adb-usb-only.sh",
+   "mode": "0o755",
+   "sha256": "c783f314564928d6fa0904fdb7a724b7074f1b26625da65c67d443002eee5b9e"
+  },
+  {
    "path": "usr/local/sbin/zb-airplay-wifi-only.sh",
    "mode": "0o755",
    "sha256": "efd1829b1f2ec481300e573d24b337e45f3a47f3f2d42a7d0f66c6e749a0f2fd"
@@ -1404,11 +1489,6 @@
    "path": "usr/local/sbin/zb-gnome-tune.sh",
    "mode": "0o755",
    "sha256": "bd2392c16ae6b59db9b438d4d656bcd75b91b10cc8e18fcd94ea56c79c8ac793"
-  },
-  {
-   "path": "usr/local/sbin/zb-mic-kill.sh",
-   "mode": "0o755",
-   "sha256": "5c668c4cf196d58d060e10fbe2c6b94887013c156215f9fb883192c9fa4a67d2"
   },
   {
    "path": "usr/local/sbin/zb-usb-guard.py",
