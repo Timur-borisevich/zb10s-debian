@@ -54,17 +54,59 @@ private var zbDisplayCache: CGDirectDisplayID? = nil
 private let zbDisplayLock = NSLock()
 func refreshZBDisplay() {
     var found: CGDirectDisplayID? = nil
+    var wifi = false
     for scr in NSScreen.screens where scr.localizedName.hasPrefix("ZB10S") {
         if let num = scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
             found = CGDirectDisplayID(num.uint32Value)
+            wifi = scr.localizedName.contains("WiFi")
         }
     }
+    awdlFlag.set(wifi)
     zbDisplayLock.lock(); let old = zbDisplayCache; zbDisplayCache = found; zbDisplayLock.unlock()
     if old != found {
         log.write(found.map { "экран планшета: дисплей \($0), \(Int(CGDisplayBounds($0).width))x\(Int(CGDisplayBounds($0).height)) точек" }
                   ?? "экран планшета: AirPlay не подключён")
     }
 }
+/// Флаг для службы com.zb10s.awdl (mac-core/awdl): пока подключён экран
+/// «ZB10S WiFi», файл существует и обновляется раз в 5 с, служба держит
+/// awdl0 выключенным (AWDL каждые несколько секунд уводит Wi-Fi Mac с канала
+/// роутера, видео подвисает).  Экран отключили или ядро умерло - файл
+/// удалён или устарел, служба поднимает awdl0 обратно.  Без службы файл
+/// ни на что не влияет.
+final class AwdlFlag {
+    private let path = "/Users/Shared/ZB10S/awdl-off"
+    private var on = false
+    private var timer: DispatchSourceTimer?
+    private let q = DispatchQueue(label: "zb10s.awdl")
+    func set(_ v: Bool) {
+        q.async {
+            guard v != self.on else { return }
+            self.on = v
+            if v {
+                let t = DispatchSource.makeTimerSource(queue: self.q)
+                t.schedule(deadline: .now(), repeating: 5)
+                t.setEventHandler { [weak self] in self?.touch() }
+                t.resume(); self.timer = t
+                log.write("AWDL: экран «ZB10S WiFi» подключён - прошу выключить awdl0")
+            } else {
+                self.timer?.cancel(); self.timer = nil
+                try? FileManager.default.removeItem(atPath: self.path)
+                log.write("AWDL: Wi-Fi-трансляции нет - awdl0 можно включать")
+            }
+        }
+    }
+    private func touch() {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: path) {
+            try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: path)
+        } else if fm.fileExists(atPath: (path as NSString).deletingLastPathComponent) {
+            fm.createFile(atPath: path, contents: nil)
+        }
+    }
+}
+let awdlFlag = AwdlFlag()
+
 func zbDisplayID() -> CGDirectDisplayID? {
     zbDisplayLock.lock(); defer { zbDisplayLock.unlock() }
     guard let d = zbDisplayCache, CGDisplayIsActive(d) != 0 else { return nil }
