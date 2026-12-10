@@ -188,6 +188,42 @@ final class RawWheel {
     }
 }
 
+/// Громкость и mute с клавиатуры прямо из HID (страница Consumer), 10.12.2026.
+/// Колесо громкости M96BT1 не порождает событий, видимых перехвату ядра:
+/// macOS обрабатывает его в HID-системе.  Слушаем (без захвата устройства)
+/// и в режиме Linux шлём KEY_VOLUMEUP/DOWN/MUTE.
+final class MediaHID {
+    private var mgr: IOHIDManager?
+    func start() {
+        let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        IOHIDManagerSetDeviceMatchingMultiple(m, [
+            [kIOHIDDeviceUsagePageKey: kHIDPage_Consumer, kIOHIDDeviceUsageKey: kHIDUsage_Csmr_ConsumerControl],
+            [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: kHIDUsage_GD_Keyboard],
+        ] as CFArray)
+        IOHIDManagerRegisterInputValueCallback(m, { _, _, _, value in
+            let el = IOHIDValueGetElement(value)
+            guard IOHIDElementGetUsagePage(el) == UInt32(kHIDPage_Consumer) else { return }
+            let usage = Int(IOHIDElementGetUsage(el))
+            let n = IOHIDValueGetIntegerValue(value)
+            switch usage {
+            case 0xE9 where n > 0: triangle.hidMedia(115, presses: 1)       // Volume Increment
+            case 0xEA where n > 0: triangle.hidMedia(114, presses: 1)       // Volume Decrement
+            case 0xE2 where n > 0: triangle.hidMedia(113, presses: 1)       // Mute
+            case 0xE0 where n != 0:                                         // Volume (относительный)
+                triangle.hidMedia(n > 0 ? 115 : 114, presses: min(abs(n), 6))
+            default:
+                if n != 0 && usage != 0 && usage != 0xFFFFFFFF { log.write("диагн.: HID consumer 0x\(String(usage, radix: 16)) = \(n)") }
+            }
+        }, nil)
+        IOHIDManagerScheduleWithRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        let r = IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
+        mgr = m
+        log.write(r == kIOReturnSuccess ? "медиаклавиши: HID клавиатуры слушается (громкость -> Linux в режиме Linux)"
+                                        : String(format: "медиаклавиши: IOHID не открылся (0x%x)", r))
+    }
+}
+let mediaHID = MediaHID()
+
 // MARK: - звук: вывод не уходит на ZB10S
 //
 // При подключении AirPlay macOS сама делает ZB10S устройством вывода по
@@ -196,11 +232,10 @@ final class RawWheel {
 // вывод перешёл на ZB10S или текущее устройство исчезло.  Работает по
 // уведомлениям CoreAudio, без опроса.  Если нужен звук на планшете -
 // файл ZB10S/airplay-audio в Application Support.
-/// Громкость клавиатуры -> Linux (10.12.2026).  Колесо и клавиши громкости
-/// сторонних клавиатур macOS обрабатывает в HID-системе, до перехвата
-/// событий: в перехват приходит лишь служебное событие subtype 7.  Пока ввод
-/// у Linux, следим за громкостью и mute вывода Mac: изменилась - сразу
-/// возвращаем как было и шлём на планшет KEY_VOLUMEUP/DOWN/MUTE.
+/// Громкость Mac не меняется, пока ввод у Linux (10.12.2026).  Колесо и
+/// клавиши громкости сторонних клавиатур macOS обрабатывает в HID-системе,
+/// до перехвата событий; в Linux их шлёт MediaHID.  Здесь - только возврат
+/// громкости и mute вывода Mac (если устройство их вообще поддерживает).
 final class VolumeMirror {
     private let q = DispatchQueue(label: "zb10s.volume")
     private var timer: DispatchSourceTimer?
@@ -239,7 +274,6 @@ final class VolumeMirror {
         var x = m
         AudioObjectSetPropertyData(dev, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &x)
     }
-    private func tap(_ code: Int) { linkOut.send("K \(code) 1"); linkOut.send("K \(code) 0") }
 
     func start() {
         q.async {
@@ -265,15 +299,12 @@ final class VolumeMirror {
             return
         }
         if base >= 0, let v = volume(), abs(v - base) > 0.004 {
-            let steps = max(1, min(6, Int((abs(v - base) * 16).rounded())))
-            for _ in 0..<steps { tap(v > base ? 115 : 114) }
+            // в Linux громкость уже ушла из HID (MediaHID) - тут только
+            // возвращаем громкость Mac
             setVolume(base)
-            log.write("громкость с клавиатуры -> Linux (\(v > base ? "+" : "-")\(steps)), на Mac возвращена")
         }
         if let m = mute(), m != baseMute {
-            tap(113)
             setMute(baseMute)
-            log.write("mute с клавиатуры -> Linux, на Mac возвращён")
         }
     }
 }
@@ -1031,6 +1062,10 @@ final class Triangle {
         let state = (d1 & 0xFF00) >> 8          // 0x0A - нажата, 0x0B - отпущена
         let repeating = (d1 & 0x1) != 0
         guard let code = mediaMap[key] else { return false }
+        if [113, 114, 115].contains(code) && CACurrentMediaTime() - (lastHidMedia[code] ?? 0) < 0.3 {
+            return true                      // уже пришло из HID (MediaHID)
+        }
+        if state == 0x0A { lastTapMedia[code] = CACurrentMediaTime() }
         if state == 0x0A {
             if repeating {
                 // автоповтор (держат громкость) - отдельное нажатие на шаг
@@ -1045,6 +1080,19 @@ final class Triangle {
     }
 
     private var loggedUnknown = Set<Int64>()
+    private var lastHidMedia: [Int: Double] = [:]
+    private var lastTapMedia: [Int: Double] = [:]
+
+    /// Громкость/mute прямо из HID клавиатуры (MediaHID): колесо громкости
+    /// M96BT1 macOS обрабатывает до перехвата событий.  Только в режиме Linux.
+    func hidMedia(_ code: Int, presses: Int) {
+        lock.lock(); defer { lock.unlock() }
+        guard captured else { return }
+        let now = CACurrentMediaTime()
+        if now - (lastTapMedia[code] ?? 0) < 0.3 { return }   // уже ушло через перехват
+        lastHidMedia[code] = now
+        for _ in 0..<presses { linkOut.send("K \(code) 1"); linkOut.send("K \(code) 0") }
+    }
     private var buttons: [Int: Bool] = [:]
     private func anyButtonDown() -> Bool { buttons.values.contains(true) }
 
@@ -2050,6 +2098,7 @@ CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
 refreshZBDisplay()
 
 clipboardSync.start()
+mediaHID.start()
 let rawWheel = RawWheel()
 rawWheel.start()
 let audioKeeper = AudioKeeper()
