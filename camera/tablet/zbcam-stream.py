@@ -362,9 +362,19 @@ CS_MODEL = "/usr/local/share/zbnpu/yolov5s-640-640.rknn"
 CS_STATE_FILE = "/var/lib/zbcam/center-stage"
 CS_DET_W = 640           # ширина кадра детектора
 CS_DET_PERIOD = 0.15     # сек между детекциями (~6.6 Гц, NPU ~30%)
-CS_PAN_HZ = 10.0         # частота сдвига окна (каждый S_CROP пишет строку в dmesg)
-CS_SMOOTH = 0.22         # доля пути к цели за шаг
-CS_MIN_STEP = 16         # пикселей: меньшие сдвиги не применяем (шаг rkcif 16)
+# 10.12.2026: плавное ведение «как Center Stage».  Цель детектора
+# сглаживается EMA, окно двигается со скоростью, ограниченной по величине и
+# ускорению (разгон/торможение без рывков), и стоит на месте, пока цель
+# внутри мёртвой зоны (мелкие движения головы кадр не дёргают).  S_CROP
+# только при сдвиге на квант rkcif (16 по X, 8 по Y) - не чаще CS_PAN_HZ.
+CS_PAN_HZ = 15.0         # тактов ведения в секунду (S_CROP только при движении)
+CS_EMA = 0.35            # вес новой детекции в сглаженной цели
+CS_DEAD_X = 56.0         # мёртвая зона, пикселей кадра сенсора: начать движение
+CS_DEAD_Y = 40.0
+CS_SETTLE = 10.0         # ближе этого к цели - движение закончено
+CS_GAIN = 1.8            # желаемая скорость = ошибка * GAIN (1/с)
+CS_VMAX = 220.0          # предел скорости окна, пикс/с (≈17% кадра в секунду)
+CS_AMAX = 520.0          # предел ускорения, пикс/с²
 CS_HOLD = 2.5            # сек держать кадр после пропажи людей
 CS_MIN_RANGE = 64        # минимальный запас кадра для автокадрирования
 
@@ -384,7 +394,9 @@ class CenterStage:
         self.fd = None
         self.geom = None           # (full_w, full_h, win_w, win_h)
         self.cur = None            # текущее окно (left, top), float
-        self.tgt = None
+        self.tgt = None            # сглаженная цель (left, top)
+        self.vel = [0.0, 0.0]      # скорость окна, пикс/с
+        self.moving = [False, False]
         self.applied = None
         self.seen = 0.0
         self.det_ms = 0.0
@@ -429,7 +441,7 @@ class CenterStage:
             pass
         log("CS: автокадрирование %s" % ("ВКЛ" if self.enabled else "выкл"))
         with self.lock:
-            self.tgt = None
+            self.tgt = None        # выкл: pan_loop плавно ведёт окно в центр
             self.seen = 0.0
         self.event.set()
         return True
@@ -457,6 +469,7 @@ class CenterStage:
             self.cur = self.center()
             self.applied = (int(self.cur[0]), int(self.cur[1]))   # start() ставит центр
             self.tgt = None
+            self.vel, self.moving = [0.0, 0.0], [False, False]
             self.frame = None
         log("CS: %s - окно %dx%d по кадру %dx%d" % (cam.key, ww, wh, fw, fh))
 
@@ -466,6 +479,7 @@ class CenterStage:
             if self.cam is cam and self.geom:
                 self.cur = self.center()
                 self.applied = (int(self.cur[0]), int(self.cur[1]))
+                self.vel, self.moving = [0.0, 0.0], [False, False]
 
     def close_fd(self):
         if self.fd is not None:
@@ -541,27 +555,41 @@ class CenterStage:
                     t = [fx - ww / 2.0, fy - wh * 0.38]
                     t[0] = min(max(0.0, t[0]), float(fw - ww))
                     t[1] = min(max(0.0, t[1]), float(fh - wh))
-                    self.tgt = t
+                    if self.tgt is None:
+                        self.tgt = t
+                    else:
+                        self.tgt = [self.tgt[i] + CS_EMA * (t[i] - self.tgt[i]) for i in (0, 1)]
                 elif now - self.seen > CS_HOLD:
                     self.tgt = self.center()
 
     def pan_loop(self):
+        dt = 1.0 / CS_PAN_HZ
+        dead = (CS_DEAD_X, CS_DEAD_Y)
         while True:
-            time.sleep(1.0 / CS_PAN_HZ)
+            time.sleep(dt)
             with self.lock:
                 if self.geom is None or self.fd is None or self.cur is None:
                     continue
                 tgt = self.tgt if (self.enabled and self.tgt is not None) else self.center()
+                fw, fh, ww, wh = self.geom
+                lim = (float(fw - ww), float(fh - wh))
                 for i in (0, 1):
-                    d = tgt[i] - self.cur[i]
-                    self.cur[i] += d * CS_SMOOTH if abs(d) > 2.0 else d
+                    e = tgt[i] - self.cur[i]
+                    if not self.moving[i] and abs(e) > dead[i]:
+                        self.moving[i] = True
+                    if self.moving[i] and abs(e) < CS_SETTLE and abs(self.vel[i]) < 40.0:
+                        self.moving[i] = False
+                    want_v = max(-CS_VMAX, min(CS_VMAX, e * CS_GAIN)) if self.moving[i] else 0.0
+                    dv = max(-CS_AMAX * dt, min(CS_AMAX * dt, want_v - self.vel[i]))
+                    self.vel[i] += dv
+                    self.cur[i] = min(max(0.0, self.cur[i] + self.vel[i] * dt), lim[i])
+                    if self.cur[i] in (0.0, lim[i]):
+                        self.vel[i] = 0.0
                 # dynamic crop rkcif принимает left кратный 16, top кратный 8
                 # (RAW10 упакован, DMA выравнивание) - иначе EINVAL
-                want = (int(self.cur[0]) & ~15, int(self.cur[1]) & ~7)
+                want = (int(round(self.cur[0] / 16.0)) * 16, int(round(self.cur[1] / 8.0)) * 8)
+                want = (min(want[0], int(lim[0]) & ~15), min(want[1], int(lim[1]) & ~7))
                 ap = self.applied
-                if ap is not None and abs(want[0] - ap[0]) < CS_MIN_STEP and \
-                        abs(want[1] - ap[1]) < CS_MIN_STEP and want != (int(tgt[0]) & ~15, int(tgt[1]) & ~7):
-                    continue
                 if want == ap:
                     continue
                 fd, (fw, fh, ww, wh) = self.fd, self.geom

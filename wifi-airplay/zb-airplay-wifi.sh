@@ -24,11 +24,20 @@ FILTER_UNIT=zb-airplay-wifi-only.service
 
 sys() { systemctl --user "$@"; }
 # Уведомление GNOME через D-Bus (notify-send в системе нет).  Фокус не забирает.
+# 10.12.2026: временное (transient - не остаётся в списке уведомлений) и
+# само закрывается через 2 с: GNOME срок expire_timeout не соблюдает.
 notify() {
-    gdbus call --session --dest org.freedesktop.Notifications \
+    local id
+    id=$(gdbus call --session --dest org.freedesktop.Notifications \
         --object-path /org/freedesktop/Notifications \
         --method org.freedesktop.Notifications.Notify \
-        "ZB10S WiFi" 0 "$1" "$2" "$3" "[]" "{}" 5000 >/dev/null 2>&1 || true
+        "ZB10S WiFi" 0 "$1" "$2" "$3" "[]" "{'transient': <true>, 'urgency': <byte 1>}" 2000 2>/dev/null \
+        | sed -n 's/.*uint32 \([0-9]*\).*/\1/p')
+    [ -n "$id" ] || return 0
+    ( sleep 2
+      gdbus call --session --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.CloseNotification "$id" >/dev/null 2>&1 ) &
 }
 # системный юнит, разрешён пользователю через polkit
 # (/etc/polkit-1/rules.d/50-zb-airplay-wifi.rules)

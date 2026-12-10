@@ -1,0 +1,12 @@
+[Unit]
+Description=ZB10S: тач планшета -> macOS на AirPlay-столе
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/zb-touch-mac.py
+Restart=always
+RestartSec=2
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

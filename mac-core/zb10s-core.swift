@@ -30,6 +30,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import IOKit
+import IOKit.pwr_mgt
 import SystemConfiguration
 
 // MARK: - настройки
@@ -479,6 +480,11 @@ let keymap: [Int64: Int] = [
     96: 63, 97: 64, 98: 65, 99: 61, 100: 66, 101: 67, 103: 87, 105: 183, 106: 186, 107: 184,
     109: 68, 110: 127, 111: 88, 113: 185, 114: 110, 115: 102, 116: 104, 117: 111, 118: 62,
     119: 107, 120: 60, 121: 109, 122: 59, 123: 105, 124: 106, 125: 108, 126: 103,
+    // 10.12.2026: верхний ряд новых клавиатур приходит обычными keyDown, а
+    // не NX_SYSDEFINED: яркость, Mission Control, Launchpad, Spotlight
+    144: 225, 145: 224,       // яркость +/- -> KEY_BRIGHTNESSUP/DOWN
+    160: 125, 131: 125,       // Mission Control, Launchpad -> Super (обзор GNOME)
+    177: 125,                 // Spotlight -> Super (поиск GNOME)
 ]
 /// Мультимедийные клавиши (громкость, воспроизведение, яркость) приходят не
 /// как keyDown, а как системное событие NX_SYSDEFINED (тип 14, подтип 8):
@@ -523,9 +529,13 @@ let modMask: [Int64: UInt64] = [59: 0x1, 56: 0x2, 60: 0x4, 55: 0x8, 54: 0x10, 58
 ///   ⌘[ / ⌘] -> Alt+←/→ (назад/вперёд в браузере)
 ///   ⌥←/→/↑/↓, ⌥⌫, ⌥⌦ -> Ctrl + то же (по словам)
 ///   ⌃←/→ -> Super+PageUp/PageDown (соседний стол), ⌃↑ -> обзор (Super+Пробел)
+///   ⌃Пробел -> Ctrl+Пробел (на планшете это смена раскладки EN/RU, как на Mac)
 /// Файл ZB10S/raw-keys в Application Support - передавать клавиши как есть.
 final class MacKeys {
-    static let CTRL = 29, ALT = 56, META = 125, SHIFT = 42
+    // META - правый Super (126): у левого в раскладке планшета стоит
+    // compose:lwin, и как модификатор (Super+Пробел, Super+PageUp) он не
+    // работает; одиночное нажатие левого Super обзор GNOME открывает.
+    static let CTRL = 29, ALT = 56, META = 126, SHIFT = 42
     private(set) var cmd = false, opt = false, ctrl = false
     var shift = false
     private var held = Set<Int>()            // Ctrl/Alt/Super, нажатые сейчас в Linux
@@ -890,6 +900,10 @@ final class Triangle {
         case .keyDown, .keyUp:
             if ev.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return true }
             let kc = ev.getIntegerValueField(.keyboardEventKeycode)
+            if keymap[kc] == nil && type == .keyDown && !loggedUnknown.contains(kc) {
+                loggedUnknown.insert(kc)
+                log.write("клавиша Mac \(kc) без пары в Linux - не передаю")
+            }
             if let code = keymap[kc] {
                 if rawKeys { linkOut.send("K \(code) \(type == .keyDown ? 1 : 0)") }
                 else { macKeys.key(kc, code: code, down: type == .keyDown) }
@@ -933,6 +947,7 @@ final class Triangle {
         return true
     }
 
+    private var loggedUnknown = Set<Int64>()
     private var buttons: [Int: Bool] = [:]
     private func anyButtonDown() -> Bool { buttons.values.contains(true) }
 
@@ -1346,6 +1361,7 @@ final class Core {
         // при трансляции), а не по своему таймеру простоя.
         every(5, 5) { screenOut.send(self.displaysAsleep ? "hb off" : "hb on") }
         every(1) { self.displayTick() }
+        every(15, 15) { self.idleSleepTick() }
         every(3, 0.5) { linkOut.send("S " + self.stats.snapshot()) }
         triangleSetup()
     }
@@ -1416,6 +1432,80 @@ final class Core {
         if asleep { triangle.releaseIfCaptured(reason: "сон дисплеев") }
     }
 
+    // --- сон дисплеев при подключённом AirPlay (10.12.2026)
+    //
+    // Пока идёт повтор экрана, AirPlayUIAgent держит утверждение
+    // PreventUserIdleDisplaySleep «com.apple.airplay.disableUserIdleDisplaySleep»,
+    // и дисплеи Mac не засыпают по таймеру - а вслед за ними и планшет.
+    // Снять чужое утверждение нельзя, поэтому ядро само считает простой
+    // (HIDIdleTime) и по истечении «Выключать дисплей через» (pmset
+    // displaysleep) усыпляет дисплеи (pmset displaysleepnow).  Если сон держит
+    // кто-то ещё (видео, презентация, звук на мониторе) - не вмешиваемся.
+    private var idleSleptAt = 0.0
+    private var lastOtherBlockers = ""
+
+    private func hidIdleSeconds() -> Double? {
+        let srv = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+        guard srv != 0 else { return nil }
+        defer { IOObjectRelease(srv) }
+        guard let v = IORegistryEntryCreateCFProperty(srv, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? NSNumber else { return nil }
+        return v.doubleValue / 1_000_000_000
+    }
+
+    private func displaySleepMinutes() -> Double? {
+        let p = Process(); let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset"); p.arguments = ["-g"]
+        p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        p.waitUntilExit()
+        for line in out.split(separator: "\n") {
+            let f = line.split(separator: " ", omittingEmptySubsequences: true)
+            if f.count >= 2, f[0] == "displaysleep", let m = Double(f[1]) { return m }
+        }
+        return nil
+    }
+
+    /// Кто держит PreventUserIdleDisplaySleep: (только AirPlay?, есть ли вообще)
+    private func displaySleepBlockers() -> (onlyAirPlay: Bool, any: Bool) {
+        var dict: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&dict) == kIOReturnSuccess,
+              let d = dict?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return (false, false) }
+        // coreaudiod держит такие же утверждения, пока открыт звуковой поток
+        // на устройство-дисплей (ZB10S по AirPlay) - даже в тишине, часами.
+        // Видеоплееры и браузер с видео держат свои - их уважаем.
+        var air = false, other: [String] = []
+        for (pid, list) in d {
+            for a in list where (a["AssertType"] as? String) == "PreventUserIdleDisplaySleep" {
+                let name = a["AssertName"] as? String ?? "?"
+                if name == "com.apple.airplay.disableUserIdleDisplaySleep" { air = true }
+                else if name.hasPrefix("com.apple.audio.") && name.hasSuffix("preventuseridledisplaysleep") { air = true }
+                else { other.append("\(pid):\(name)") }
+            }
+        }
+        if !other.isEmpty { lastOtherBlockers = other.joined(separator: ", ") }
+        return (air && other.isEmpty, air || !other.isEmpty)
+    }
+
+    private func idleSleepTick() {
+        guard !displaysAsleep, zbDisplayID() != nil,
+              let idle = hidIdleSeconds(), let mins = displaySleepMinutes(), mins > 0 else { return }
+        if idle < 60 { idleSleptAt = 0; return }
+        guard idle >= mins * 60, idleSleptAt == 0 else { return }
+        let b = displaySleepBlockers()
+        guard b.onlyAirPlay else {
+            if b.any { log.write("простой \(Int(idle)) с: сон дисплеев держит не только AirPlay (\(self.lastOtherBlockers)) - не трогаю") }
+            idleSleptAt = CACurrentMediaTime()   // не повторять до нового ввода
+            return
+        }
+        idleSleptAt = CACurrentMediaTime()
+        log.write("простой \(Int(idle)) с (лимит \(Int(mins)) мин), сон держит только AirPlay - усыпляю дисплеи")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset"); p.arguments = ["displaysleepnow"]
+        try? p.run()
+    }
+
     /// Mac проснулся: если USB-линк не вернулся - даём сторожу гаджета
     /// heartbeat по Wi-Fi (окно 3 минуты) и однажды просим перепривязку.
     func didWake() {
@@ -1459,8 +1549,15 @@ final class Core {
                 // только с планшета по USB
                 var ip = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
                 inet_ntop(AF_INET, &from.sin_addr, &ip, socklen_t(INET_ADDRSTRLEN))
-                guard String(cString: ip) == TABLET else { continue }
-                self.handleEvent(String(decoding: buf[0..<n], as: UTF8.self))
+                let src = String(cString: ip)
+                let text = String(decoding: buf[0..<n], as: UTF8.self)
+                if text.hasPrefix("PT ") {
+                    // тач планшета: по USB или по Wi-Fi от приёмника AirPlay
+                    if src == TABLET || touchBridge.trusted(src) { touchBridge.handle(text) }
+                    continue
+                }
+                guard src == TABLET else { continue }
+                self.handleEvent(text)
             }
         }.start()
     }
@@ -1501,6 +1598,93 @@ final class Core {
 }
 
 let core = Core()
+
+// MARK: - тач планшета -> macOS (10.12.2026)
+//
+// zb-touch-mac.py на планшете распознаёт жесты на AirPlay-столе и шлёт
+// «PT m|d|u|c|r x y» (0..1 по экрану планшета) и «PT s dx dy» (прокрутка в
+// пикселях).  Ядро переводит их в события мыши на AirPlay-дисплее.
+// По Wi-Fi принимаем только от адреса, с которым у Mac установлено
+// соединение AirPlay (порт 7000 приёмника).
+final class TouchBridge {
+    private let q = DispatchQueue(label: "zb10s.touch")
+    private var leftDown = false
+    private var lastClick = (t: 0.0, p: CGPoint.zero, n: 0)
+    private var trustCache: [String: Double] = [:]
+    private var lastLog = 0.0
+
+    func trusted(_ ip: String) -> Bool {
+        let now = CACurrentMediaTime()
+        if let t = trustCache[ip], now - t < 30 { return true }
+        let p = Process(); let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/netstat"); p.arguments = ["-anp", "tcp"]
+        p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        p.waitUntilExit()
+        let ok = out.split(separator: "\n").contains { $0.contains("\(ip).7000") && $0.contains("ESTABLISHED") }
+        if ok { trustCache[ip] = now }
+        return ok
+    }
+
+    func handle(_ text: String) {
+        let f = text.split(separator: " ")
+        guard f.count == 4, let a = Double(f[2]), let b = Double(f[3]) else { return }
+        let cmd = String(f[1])
+        q.async { self.apply(cmd, a, b) }
+    }
+
+    private func point(_ x: Double, _ y: Double) -> CGPoint? {
+        guard let d = zbDisplayID() else { return nil }
+        let r = CGDisplayBounds(d)
+        return CGPoint(x: r.minX + min(max(x, 0), 0.9999) * r.width, y: r.minY + min(max(y, 0), 0.9999) * r.height)
+    }
+
+    private func post(_ type: CGEventType, _ p: CGPoint, _ btn: CGMouseButton = .left, clicks: Int64 = 1) {
+        guard let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: btn) else { return }
+        e.setIntegerValueField(.mouseEventClickState, value: clicks)
+        e.post(tap: .cghidEventTap)
+    }
+
+    private func apply(_ cmd: String, _ a: Double, _ b: Double) {
+        if cmd == "s" {
+            guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                  wheel1: Int32(b), wheel2: Int32(a), wheel3: 0) else { return }
+            e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            e.post(tap: .cghidEventTap)
+            return
+        }
+        guard let p = point(a, b) else { return }
+        let now = CACurrentMediaTime()
+        if now - lastLog > 30 { lastLog = now; log.write("тач планшета -> Mac (\(cmd) \(Int(p.x)),\(Int(p.y)))") }
+        switch cmd {
+        case "m":
+            post(leftDown ? .leftMouseDragged : .mouseMoved, p)
+        case "d":
+            leftDown = true
+            post(.leftMouseDown, p)
+        case "u":
+            if leftDown { post(.leftMouseUp, p) }
+            leftDown = false
+        case "c":
+            let near = hypot(p.x - lastClick.p.x, p.y - lastClick.p.y) < 12
+            let n = (near && now - lastClick.t < NSEvent.doubleClickInterval) ? lastClick.n + 1 : 1
+            lastClick = (now, p, n)
+            post(.mouseMoved, p)
+            post(.leftMouseDown, p, clicks: Int64(n))
+            usleep(15000)
+            post(.leftMouseUp, p, clicks: Int64(n))
+        case "r":
+            post(.mouseMoved, p)
+            post(.rightMouseDown, p, .right)
+            usleep(15000)
+            post(.rightMouseUp, p, .right)
+        default:
+            break
+        }
+    }
+}
+let touchBridge = TouchBridge()
 
 // MARK: - камера (HTTP API zbcam-stream на планшете)
 
@@ -1715,12 +1899,195 @@ NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNo
     core.evaluateLink("пробуждение")
     core.didWake()
 }
-// Конфигурация дисплеев (подключили/сняли AirPlay) - только обновить меню.
+// MARK: - Dock: переезд на другой дисплей только после упора 3 с (10.12.2026)
+//
+// При «Отдельных пространствах» macOS переносит Dock на тот дисплей, у
+// нижнего края которого «продавили» курсор, - мгновенно.  С планшетом под
+// Mac это случается при каждом движении мыши вниз.  Перехват на уровне HID
+// (раньше, чем WindowServer двигает курсор) держит курсор в 2 точках от
+// нижнего края чужого для Dock дисплея, пока упор не продлится 3 с; потом
+// пропускает, и Dock переезжает.  Сход с края вверх сбрасывает отсчёт.
+// При подключении AirPlay, если Dock оказался на планшете, ядро само
+// «продавливает» нижний край главного экрана и возвращает Dock наверх.
+// Прошлый откат (STATE.md): сдвиг курсора из перехвата сеанса не успевал
+// раньше macOS - здесь курсор вообще не доходит до края.
+final class DockGate {
+    static let HOLD_S = 3.0
+    fileprivate let lock = NSLock()
+    fileprivate var displays: [CGRect] = []          // все активные дисплеи
+    fileprivate var dockRect: CGRect? = nil          // дисплей, где сейчас Dock
+    fileprivate var holdRect: CGRect? = nil
+    private var holdStart = 0.0
+    private var bypass = false                   // ядро само двигает Dock
+    private var tap: CFMachPort?
+    private var announced = false
+
+    /// Главный поток: дисплеи и где стоит Dock (по нижнему отступу visibleFrame).
+    func refresh() {
+        var rects: [CGRect] = []
+        var dock: CGRect? = nil
+        for scr in NSScreen.screens {
+            guard let num = scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
+            let b = CGDisplayBounds(CGDirectDisplayID(num.uint32Value))
+            rects.append(b)
+            if scr.visibleFrame.minY - scr.frame.minY > 4 { dock = b }
+        }
+        lock.lock(); displays = rects; dockRect = dock; lock.unlock()
+        if rects.count > 1 { install() }
+    }
+
+    fileprivate func install() {
+        if tap != nil || !AXIsProcessTrusted() { return }
+        let types: [CGEventType] = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+        var mask: CGEventMask = 0
+        for t in types { mask |= CGEventMask(1) << CGEventMask(t.rawValue) }
+        let cb: CGEventTapCallBack = { _, type, ev, _ in
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let t = dockGate.tap { CGEvent.tapEnable(tap: t, enable: true) }
+            } else {
+                dockGate.filter(ev)
+            }
+            return Unmanaged.passUnretained(ev)
+        }
+        guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                           eventsOfInterest: mask, callback: cb, userInfo: nil) else {
+            log.write("Dock: перехват HID не создан"); return
+        }
+        tap = port
+        let th = Thread {
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+            CGEvent.tapEnable(tap: port, enable: true)
+            CFRunLoopRun()
+        }
+        th.name = "zb10s.dock"; th.qualityOfService = .userInteractive; th.start()
+        log.write("Dock: упор 3 с у нижнего края включён")
+    }
+
+    /// Нижний край дисплея d «жёсткий» в точке x (ниже нет другого дисплея)?
+    private func hardBottom(_ d: CGRect, _ x: Double) -> Bool {
+        !displays.contains { $0 != d && abs($0.minY - d.maxY) < 1 && x >= $0.minX && x < $0.maxX }
+    }
+
+    private func filter(_ ev: CGEvent) {
+        lock.lock(); defer { lock.unlock() }
+        guard displays.count > 1, !bypass else { return }
+        var loc = ev.location
+        guard let d = displays.first(where: { loc.x >= $0.minX && loc.x < $0.maxX && loc.y >= $0.minY && loc.y < $0.maxY + 50 })
+        else { return }
+        let edge = d.maxY - 2
+        if loc.y < edge - 4 || d == dockRect || !hardBottom(d, loc.x) {
+            if loc.y < edge - 4 { holdRect = nil }
+            return
+        }
+        guard loc.y > edge else { return }
+        let now = CACurrentMediaTime()
+        if holdRect != d { holdRect = d; holdStart = now; announced = false }
+        if now - holdStart >= DockGate.HOLD_S {
+            if !announced {
+                announced = true
+                log.write("Dock: упор \(DockGate.HOLD_S) с у нижнего края дисплея \(Int(d.width))x\(Int(d.height)) - пускаю Dock")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.refresh() }
+            }
+            return
+        }
+        loc.y = edge
+        ev.location = loc
+        if ev.getDoubleValueField(.mouseEventDeltaY) > 0 { ev.setDoubleValueField(.mouseEventDeltaY, value: 0) }
+    }
+
+    /// Главный поток, после подключения AirPlay: Dock уехал на планшет -
+    /// возвращаем на главный экран (продавливаем жёсткий нижний край).
+    func homeDock(attempt: Int = 0) {
+        refresh()
+        let main = CGDisplayBounds(CGMainDisplayID())
+        lock.lock(); let dock = dockRect; let rects = displays; lock.unlock()
+        guard rects.count > 1, let dk = dock, dk != main else { return }
+        guard let x = stride(from: main.maxX - 40, through: main.minX + 40, by: -80).first(where: { x in
+            !rects.contains { $0 != main && abs($0.minY - main.maxY) < 1 && x >= $0.minX - 40 && x < $0.maxX + 40 } })
+        else { log.write("Dock: у главного экрана нет свободного нижнего края"); return }
+        log.write("Dock оказался на \(Int(dk.width))x\(Int(dk.height)) - возвращаю на главный экран")
+        let back = CGEvent(source: nil)?.location
+        lock.lock(); bypass = true; lock.unlock()
+        let src = CGEventSource(stateID: .hidSystemState)
+        CGWarpMouseCursorPosition(CGPoint(x: x, y: main.maxY - 30))
+        DispatchQueue.global(qos: .userInteractive).async {
+            var p = CGPoint(x: x, y: main.maxY - 30)
+            for i in 0..<30 {
+                p.y = min(p.y + 4, main.maxY - 1)
+                if let e = CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left) {
+                    e.setIntegerValueField(.mouseEventDeltaY, value: 4)
+                    e.post(tap: .cghidEventTap)
+                }
+                usleep(i < 8 ? 15000 : 30000)
+            }
+            usleep(400000)
+            DispatchQueue.main.async {
+                self.lock.lock(); self.bypass = false; self.lock.unlock()
+                if let b = back { CGWarpMouseCursorPosition(b) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    self.refresh()
+                    self.lock.lock(); let ok = self.dockRect == main; self.lock.unlock()
+                    log.write(ok ? "Dock снова на главном экране" : "Dock: вернуть не удалось (попытка \(attempt + 1))")
+                    if !ok && attempt < 1 { self.homeDock(attempt: attempt + 1) }
+                }
+            }
+        }
+    }
+}
+extension DockGate {
+    func selfTest() {
+        let main = CGDisplayBounds(CGMainDisplayID())
+        lock.lock(); let saved = (displays, dockRect)
+        displays = [main, CGRect(x: main.maxX, y: 0, width: 10, height: 10)]; dockRect = nil; lock.unlock()
+        install()
+        let src = CGEventSource(stateID: .hidSystemState)
+        DispatchQueue.global().async {
+            var trace: [Int] = []
+            func push(_ n: Int) {
+                for _ in 0..<n {
+                    defer { trace.append(Int(CGEvent(source: nil)!.location.y)) }
+                    let cur = CGEvent(source: nil)!.location
+                    if let e = CGEvent(mouseEventSource: src, mouseType: .mouseMoved,
+                                       mouseCursorPosition: CGPoint(x: cur.x, y: cur.y + 6), mouseButton: .left) {
+                        e.setIntegerValueField(.mouseEventDeltaY, value: 6); e.post(tap: .cghidEventTap)
+                    }
+                    usleep(40000)
+                }
+            }
+            CGWarpMouseCursorPosition(CGPoint(x: 300, y: main.maxY - 40)); usleep(200000)
+            push(15)
+            let a = CGEvent(source: nil)!.location
+            usleep(3_200_000); push(5)
+            let b = CGEvent(source: nil)!.location
+            log.write("Dock самопроверка: край \(main.maxY), после упора \(a.y), после 3 с \(b.y); ход \(trace)")
+            self.lock.lock(); self.displays = saved.0; self.dockRect = saved.1; self.holdRect = nil; self.lock.unlock()
+        }
+    }
+}
+let dockGate = DockGate()
+
+// Конфигурация дисплеев (подключили/сняли AirPlay) - обновить меню, Dock.
+private var lastDisplayCount = NSScreen.screens.count
 CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
     if flags.contains(.beginConfigurationFlag) { return }
-    DispatchQueue.main.async { refreshZBDisplay(); menuCtl.refresh() }
+    DispatchQueue.main.async {
+        refreshZBDisplay(); menuCtl.refresh(); dockGate.refresh()
+        let n = NSScreen.screens.count
+        if n > lastDisplayCount {
+            // Dock переезжает не сразу - проверяем через 2,5 с
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { dockGate.homeDock() }
+        }
+        lastDisplayCount = n
+    }
 }, nil)
 refreshZBDisplay()
+dockGate.refresh()
+if FileManager.default.fileExists(atPath: SUPPORT_DIR + "/dock-selftest") {
+    // Проверка упора без второго дисплея: синтетическое движение вниз у
+    // нижнего края главного экрана, курсор должен остаться в 2 точках от края.
+    try? FileManager.default.removeItem(atPath: SUPPORT_DIR + "/dock-selftest")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { dockGate.selfTest() }
+}
 
 let rawWheel = RawWheel()
 rawWheel.start()
