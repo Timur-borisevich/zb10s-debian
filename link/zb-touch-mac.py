@@ -140,9 +140,11 @@ def main():
     acc = [0.0, 0.0]
 
     def norm(raw):
-        # как LIBINPUT_CALIBRATION_MATRIX=1 0 0 0 -1 1 (поворот 0)
-        u = raw[0] / float(ax.max or 1)
-        v = 1.0 - raw[1] / float(ay.max or 1)
+        # поворот 0 (замер по углам 10.12.2026): длинная ось сенсора Y
+        # (0..1280) - это X экрана слева направо, короткая X (0..800) - Y
+        # экрана сверху вниз; начало в левом верхнем углу.
+        u = raw[1] / float(ay.max or 1)
+        v = raw[0] / float(ax.max or 1)
         r = env.rot
         if r == 2:
             u, v = 1 - u, 1 - v
@@ -177,7 +179,10 @@ def main():
                 return
             if n == 1:
                 state, t0 = "pending", now
-                p0 = norm(next(iter(slots.values())))
+                raw = next(iter(slots.values()))
+                p0 = norm(raw)
+                if os.path.exists("/run/zb-touch-debug"):
+                    log("касание: сырое %d,%d -> %.2f,%.2f" % (raw[0], raw[1], p0[0], p0[1]))
                 pt("m", p0)
             elif n == 2:
                 state, last_c, acc = "scroll", centroid(), [0.0, 0.0]
