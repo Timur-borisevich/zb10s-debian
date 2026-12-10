@@ -729,7 +729,6 @@ final class MacKeys {
             default: break
             }
         }
-        if cmd || ctrl || opt { log.write("диагн.: -> Linux мод. \(mods.sorted()) клавиши \(pre + keys)") }
         sync(mods)
         if !pre.isEmpty {
             // ⌘⌫: выделить до начала строки (Shift+Home) и удалить
@@ -964,9 +963,6 @@ final class Triangle {
             log.write("dbg: \(type.rawValue) loc=\(ev.location) dy=\(ev.getDoubleValueField(.mouseEventDeltaY)) cap=\(captured)")
         }
         if type == NX_SYSDEFINED {
-            if captured, let ns = NSEvent(cgEvent: ev), ns.subtype.rawValue != 8 || (ns.data1 & 0xFF00) >> 8 == 0x0A {
-                log.write("диагн.: системное событие subtype=\(ns.subtype.rawValue) data1=\(String(ns.data1, radix: 16))")
-            }
             if debugInput { log.write("dbg: sysdefined ns=\(NSEvent(cgEvent: ev).map { "\($0.subtype.rawValue)/\(String($0.data1, radix: 16))" } ?? "nil") cap=\(captured)") }
             let eaten = captured && mediaKey(ev)
             if let ns = NSEvent(cgEvent: ev), ns.subtype.rawValue == 8,
@@ -1023,11 +1019,6 @@ final class Triangle {
         case .keyDown, .keyUp:
             if ev.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return true }
             let kc = ev.getIntegerValueField(.keyboardEventKeycode)
-            let typing: Set<Int64> = Set(0...50).union([82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 65, 67, 69, 75, 78, 81])
-            if type == .keyDown && (!typing.contains(kc) || flags.contains(.maskCommand) || flags.contains(.maskControl)
-                                    || flags.contains(.maskAlternate)) {
-                log.write("диагн.: клавиша \(kc) \(flags.contains(.maskCommand) ? "⌘" : "")\(flags.contains(.maskControl) ? "⌃" : "")\(flags.contains(.maskAlternate) ? "⌥" : "")\(flags.contains(.maskShift) ? "⇧" : "")\(flags.contains(.maskSecondaryFn) ? "fn" : "") -> \(keymap[kc].map { String($0) } ?? "нет пары")\(rawKeys ? " (raw)" : "")")
-            }
             if keymap[kc] == nil && type == .keyDown && !loggedUnknown.contains(kc) {
                 loggedUnknown.insert(kc)
                 log.write("клавиша Mac \(kc) без пары в Linux - не передаю")
@@ -1090,6 +1081,10 @@ final class Triangle {
         guard captured else { return }
         let now = CACurrentMediaTime()
         if now - (lastTapMedia[code] ?? 0) < 0.3 { return }   // уже ушло через перехват
+        // одна и та же клавиатура видна в IOHID двумя устройствами
+        // (AppleUserHIDEventService и IOHIDUserDevice) - событие приходит
+        // дважды подряд; второе отбрасываем
+        if now - (lastHidMedia[code] ?? 0) < 0.03 { return }
         lastHidMedia[code] = now
         for _ in 0..<presses { linkOut.send("K \(code) 1"); linkOut.send("K \(code) 0") }
     }
