@@ -186,7 +186,7 @@ night-light-enabled=true
 night-light-schedule-automatic=false
 
 [org/gnome/settings-daemon/plugins/media-keys]
-volume-step=10
+volume-step=5
 
 [org/gnome/settings-daemon/plugins/power]
 idle-dim=false
