@@ -25,6 +25,7 @@
 
 import AppKit
 import CoreAudio
+import AudioToolbox
 import ApplicationServices
 import CoreGraphics
 import Darwin
@@ -195,6 +196,89 @@ final class RawWheel {
 // вывод перешёл на ZB10S или текущее устройство исчезло.  Работает по
 // уведомлениям CoreAudio, без опроса.  Если нужен звук на планшете -
 // файл ZB10S/airplay-audio в Application Support.
+/// Громкость клавиатуры -> Linux (10.12.2026).  Колесо и клавиши громкости
+/// сторонних клавиатур macOS обрабатывает в HID-системе, до перехвата
+/// событий: в перехват приходит лишь служебное событие subtype 7.  Пока ввод
+/// у Linux, следим за громкостью и mute вывода Mac: изменилась - сразу
+/// возвращаем как было и шлём на планшет KEY_VOLUMEUP/DOWN/MUTE.
+final class VolumeMirror {
+    private let q = DispatchQueue(label: "zb10s.volume")
+    private var timer: DispatchSourceTimer?
+    private var dev: AudioDeviceID = 0
+    private var base: Float32 = -1
+    private var baseMute: UInt32 = 0
+
+    private func addr(_ sel: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioDevicePropertyScopeOutput,
+                                   mElement: kAudioObjectPropertyElementMain)
+    }
+    private func defaultOutput() -> AudioDeviceID {
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                           mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var id: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &id) == noErr ? id : 0
+    }
+    private func volume() -> Float32? {
+        var a = addr(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var v: Float32 = 0; var size = UInt32(MemoryLayout<Float32>.size)
+        return AudioObjectGetPropertyData(dev, &a, 0, nil, &size, &v) == noErr ? v : nil
+    }
+    private func setVolume(_ v: Float32) {
+        var a = addr(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
+        var x = v
+        AudioObjectSetPropertyData(dev, &a, 0, nil, UInt32(MemoryLayout<Float32>.size), &x)
+    }
+    private func mute() -> UInt32? {
+        var a = addr(kAudioDevicePropertyMute)
+        var m: UInt32 = 0; var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(dev, &a, 0, nil, &size, &m) == noErr ? m : nil
+    }
+    private func setMute(_ m: UInt32) {
+        var a = addr(kAudioDevicePropertyMute)
+        var x = m
+        AudioObjectSetPropertyData(dev, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &x)
+    }
+    private func tap(_ code: Int) { linkOut.send("K \(code) 1"); linkOut.send("K \(code) 0") }
+
+    func start() {
+        q.async {
+            guard self.timer == nil else { return }
+            self.dev = self.defaultOutput()
+            self.base = self.volume() ?? -1
+            self.baseMute = self.mute() ?? 0
+            let t = DispatchSource.makeTimerSource(queue: self.q)
+            t.schedule(deadline: .now() + 0.04, repeating: 0.04)
+            t.setEventHandler { [weak self] in self?.tick() }
+            t.resume()
+            self.timer = t
+        }
+    }
+
+    func stop() {
+        q.async { self.timer?.cancel(); self.timer = nil }
+    }
+
+    private func tick() {
+        if defaultOutput() != dev {          // сменился вывод - новая точка отсчёта
+            dev = defaultOutput(); base = volume() ?? -1; baseMute = mute() ?? 0
+            return
+        }
+        if base >= 0, let v = volume(), abs(v - base) > 0.004 {
+            let steps = max(1, min(6, Int((abs(v - base) * 16).rounded())))
+            for _ in 0..<steps { tap(v > base ? 115 : 114) }
+            setVolume(base)
+            log.write("громкость с клавиатуры -> Linux (\(v > base ? "+" : "-")\(steps)), на Mac возвращена")
+        }
+        if let m = mute(), m != baseMute {
+            tap(113)
+            setMute(baseMute)
+            log.write("mute с клавиатуры -> Linux, на Mac возвращён")
+        }
+    }
+}
+let volumeMirror = VolumeMirror()
+
 final class AudioKeeper {
     private let stateFile = HOME + "/Library/Logs/zb10s-core.audio"
     private let q = DispatchQueue(label: "zb10s.audio")
@@ -374,6 +458,9 @@ final class UDPOut {
     private func open() {
         fd = socket(AF_INET, SOCK_DGRAM, 0)
         guard fd >= 0 else { return }
+        // датаграммы до 64 КБ (буфер обмена); по умолчанию macOS режет на 9 КБ
+        var sz: Int32 = 65535
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sz, socklen_t(MemoryLayout<Int32>.size))
         var a = sockaddr_in()
         a.sin_family = sa_family_t(AF_INET)
         a.sin_port = port.bigEndian
@@ -588,9 +675,8 @@ final class MacKeys {
         if cmd && !opt && !ctrl {
             mods = [CTRL]
             switch kc {
-            case 8 where !shift: keys = [110]                         // ⌘C
-            case 9 where !shift: mods = []; keys = [SHIFT, 110]       // ⌘V
-            case 7 where !shift: mods = []; keys = [SHIFT, 111]       // ⌘X
+            // ⌘C/⌘V/⌘X -> Ctrl+C/V/X (10.12.2026: Ctrl+Insert/Shift+Insert
+            // понимают не все программы; в терминале GNOME - Ctrl+Shift+C/V)
             case 123: mods = []; keys = [102]                         // ⌘← Home
             case 124: mods = []; keys = [107]                         // ⌘→ End
             case 126: keys = [102]                                    // ⌘↑ Ctrl+Home
@@ -710,6 +796,7 @@ final class Triangle {
         vx = min(max(x, 0), tw - 1)
         vy = min(max(y, 0), th - 1)
         captured = true
+        volumeMirror.start()
         macKeys.reset(flags: CGEventSource.flagsState(.combinedSessionState))
         parkPoint = park
         CGWarpMouseCursorPosition(park)
@@ -734,6 +821,7 @@ final class Triangle {
     private func exitToMac(_ to: CGPoint, reason: String) {
         guard captured else { return }
         captured = false
+        volumeMirror.stop()
         flushTimer?.cancel(); flushTimer = nil
         linkOut.send("R")
         macKeys.reset(flags: [])
@@ -1545,7 +1633,7 @@ final class Core {
         }
         guard ok == 0 else { log.write("ОШИБКА: порт \(EVENT_PORT) занят"); close(fd); return }
         Thread {
-            var buf = [UInt8](repeating: 0, count: 4096)
+            var buf = [UInt8](repeating: 0, count: 65536)   // буфер обмена до 40 КБ
             var from = sockaddr_in()
             var flen = socklen_t(MemoryLayout<sockaddr_in>.size)
             while true {
@@ -1592,6 +1680,8 @@ final class Core {
             if changed { log.write("планшет: стол \(Int(v[0]) == 0 ? "AirPlay" : "Linux") (\(Int(v[0]) + 1)), указатель \(Int(v[1])),\(Int(v[2]))") }
             triangle.tabletWorkspace(Int(v[0]), x: v[1], y: v[2])
             DispatchQueue.main.async { self.onChange?() }
+        case "C":
+            if p.count == 2 { clipboardSync.fromTablet(p[1]) }
         case "T":
             guard p.count == 2, let d = p[1].data(using: .utf8),
                   let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
@@ -1607,6 +1697,50 @@ final class Core {
 }
 
 let core = Core()
+
+// MARK: - общий буфер обмена Mac <-> Linux (10.12.2026)
+//
+// Только текст, до 40 КБ, по USB-линку.  Mac -> Linux: раз в 0,5 с сверяем
+// changeCount NSPasteboard и шлём «C <base64>» в zb-link (тот передаёт
+// расширению GNOME).  Linux -> Mac: «C <base64>» на порт событий.  Эхо гасим:
+// своё же changeCount не отправляем, пришедший с планшета текст не шлём назад.
+final class ClipboardSync {
+    private var lastCount = NSPasteboard.general.changeCount
+    private var lastText: String? = nil
+    private var timer: Timer?
+
+    func start() {
+        DispatchQueue.main.async {
+            guard self.timer == nil else { return }
+            self.lastCount = NSPasteboard.general.changeCount
+            self.timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        }
+    }
+
+    private func poll() {
+        let pb = NSPasteboard.general
+        guard pb.changeCount != lastCount else { return }
+        lastCount = pb.changeCount
+        guard core.isActive, let text = pb.string(forType: .string), text != lastText else { return }
+        let data = Data(text.utf8)
+        guard !data.isEmpty, data.count <= 40000 else { return }
+        lastText = text
+        linkOut.send("C " + data.base64EncodedString())
+    }
+
+    func fromTablet(_ b64: String) {
+        guard let d = Data(base64Encoded: b64), let text = String(data: d, encoding: .utf8), !text.isEmpty else { return }
+        DispatchQueue.main.async {
+            guard text != self.lastText else { return }
+            self.lastText = text
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            self.lastCount = pb.changeCount
+        }
+    }
+}
+let clipboardSync = ClipboardSync()
 
 // MARK: - тач планшета -> macOS (10.12.2026)
 //
@@ -1915,6 +2049,7 @@ CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
 }, nil)
 refreshZBDisplay()
 
+clipboardSync.start()
 let rawWheel = RawWheel()
 rawWheel.start()
 let audioKeeper = AudioKeeper()

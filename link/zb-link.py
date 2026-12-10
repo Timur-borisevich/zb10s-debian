@@ -30,6 +30,7 @@
 """
 
 import ctypes
+import base64
 import json
 import os
 import select
@@ -224,9 +225,14 @@ def ensure_user_watch():
         log("слежу за %s/%s" % (RUN_USER, WS_EVENT))
 
 
+CLIP_OUT = RUN_USER + "/zb-clip-out"   # Linux -> Mac (пишет расширение GNOME)
+CLIP_IN = RUN_USER + "/zb-clip-in"     # Mac -> Linux (читает расширение GNOME)
+clip_pending = False
+
+
 def read_inotify():
-    """True, если среди событий есть zb-ws-event."""
-    global watch_user
+    """True, если среди событий есть zb-ws-event (zb-clip-out - флаг clip_pending)."""
+    global watch_user, clip_pending
     hit = False
     try:
         buf = os.read(ino_fd, 8192)
@@ -242,6 +248,8 @@ def read_inotify():
             ensure_user_watch()
         elif wd == watch_user and name == WS_EVENT:
             hit = True
+        elif wd == watch_user and name == "zb-clip-out":
+            clip_pending = True
         if mask & 0x8000:  # IN_IGNORED: каталог пропал (выход из сессии)
             if wd == watch_user:
                 watch_user = -1
@@ -261,6 +269,28 @@ def send_mac(msg):
         sock.sendto(msg.encode(), MAC)
     except OSError:
         pass  # USB-сеть лежит - Mac всё равно не слушает
+
+
+def clip_to_mac():
+    """Буфер обмена Linux -> Mac: «C <base64 utf-8>»."""
+    try:
+        with open(CLIP_OUT, "rb") as f:
+            data = f.read(40001)
+    except OSError:
+        return
+    if data and len(data) <= 40000:
+        send_mac("C " + base64.b64encode(data).decode())
+
+
+def clip_from_mac(b64):
+    """Буфер обмена Mac -> Linux: файл для расширения GNOME (атомарно)."""
+    data = base64.b64decode(b64)
+    tmp = CLIP_IN + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.chown(tmp, 1001, 1001)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CLIP_IN)
 
 
 def send_ws():
@@ -283,6 +313,7 @@ def recv_from_usb():
 
 
 def main():
+    global clip_pending
     ensure_user_watch()
     log("zb-link запущен: uinput готов, UDP %d (только %s)" % (LISTEN_PORT, USB_IF))
     send_mac("HELLO")
@@ -294,6 +325,9 @@ def main():
             if idx != last_ws:
                 log("стол %s -> %s" % (last_ws, idx))
                 last_ws = idx
+        if clip_pending:
+            clip_pending = False
+            clip_to_mac()
         if sock in r:
             try:
                 data, ifname, addr = recv_from_usb()
@@ -307,6 +341,8 @@ def main():
                 if cmd == "S":
                     write_mac_stats(text[2:])
                     send_mac("T " + json.dumps(tablet_status()))
+                elif cmd == "C":
+                    clip_from_mac(text[2:])
                 elif cmd == "Q":
                     send_ws()
                     send_mac("T " + json.dumps(tablet_status()))

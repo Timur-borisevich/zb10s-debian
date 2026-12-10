@@ -1,5 +1,6 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Clutter from 'gi://Clutter';
 import Shell from 'gi://Shell';
@@ -1332,12 +1333,83 @@ export function stopWatcher() {
     setUnredirectDisabled(false);
 }
 
+// ------------------------------------------------------------------
+// Общий буфер обмена Mac <-> Linux (10.12.2026).  Только текст.
+// Linux -> Mac: смена владельца CLIPBOARD -> текст в zb-clip-out (атомарно),
+// zb-link ловит файл inotify и шлёт на Mac.  Mac -> Linux: zb-link пишет
+// zb-clip-in, расширение кладёт текст в CLIPBOARD.  Эхо гасим сравнением с
+// последним текстом, пришедшим с Mac.
+// ------------------------------------------------------------------
+const CLIP_OUT = '/run/user/1001/zb-clip-out';
+const CLIP_IN = '/run/user/1001/zb-clip-in';
+const CLIP_MAX = 40000;
+let _clipSelId = 0;
+let _clipMon = null;
+let _clipMonId = 0;
+let _clipFromMac = null;
+
+function clipOwnerChanged(_sel, type) {
+    if (type !== Meta.SelectionType.SELECTION_CLIPBOARD)
+        return;
+    St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_c, text) => {
+        if (!text || text === _clipFromMac || text.length > CLIP_MAX)
+            return;
+        try {
+            GLib.file_set_contents(CLIP_OUT, text);
+        } catch (e) {
+            log(`zb-ws-watch: clip-out ${e}`);
+        }
+    });
+}
+
+function clipInChanged() {
+    try {
+        const [ok, bytes] = GLib.file_get_contents(CLIP_IN);
+        if (!ok)
+            return;
+        const text = new TextDecoder().decode(bytes);
+        if (!text)
+            return;
+        _clipFromMac = text;
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+    } catch (e) {
+        log(`zb-ws-watch: clip-in ${e}`);
+    }
+}
+
+function startClipboard() {
+    const sel = global.display.get_selection();
+    _clipSelId = sel.connect('owner-changed', clipOwnerChanged);
+    _clipMon = Gio.File.new_for_path(CLIP_IN).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    _clipMonId = _clipMon.connect('changed', (_m, _f, _o, ev) => {
+        if (ev === Gio.FileMonitorEvent.CHANGES_DONE_HINT || ev === Gio.FileMonitorEvent.CREATED
+            || ev === Gio.FileMonitorEvent.MOVED_IN || ev === Gio.FileMonitorEvent.RENAMED)
+            clipInChanged();
+    });
+}
+
+function stopClipboard() {
+    if (_clipSelId) {
+        global.display.get_selection().disconnect(_clipSelId);
+        _clipSelId = 0;
+    }
+    if (_clipMon) {
+        if (_clipMonId)
+            _clipMon.disconnect(_clipMonId);
+        _clipMon.cancel();
+        _clipMon = null;
+        _clipMonId = 0;
+    }
+}
+
 export default class ZbWsWatchExtension extends Extension {
     enable() {
         startWatcher();
+        startClipboard();
     }
 
     disable() {
+        stopClipboard();
         stopWatcher();
     }
 }

@@ -28,10 +28,18 @@
   - Уведомления «Приёмник Wi-Fi»/«AirPlay по USB»: временные (transient) и
     закрываются через 2 с.
   - Клавиши проверены журналом: медиаклавиши и сочетания доходят до uinput.
-    Play/Pause и ⏭/⏮ работают, только если есть MPRIS-плеер. ⌘C/⌘V — это
-    Ctrl+Insert и Shift+Insert, буфер обмена Mac и Linux не общий. В
-    журнал ядра в режиме Linux пишутся сочетания и служебные клавиши
+    Play/Pause и ⏭/⏮ работают, только если есть MPRIS-плеер. ⌘C/⌘V/⌘X
+    уходят в Linux как Ctrl+C/V/X. Колесо и клавиши громкости сторонних
+    клавиатур macOS обрабатывает в HID, до перехвата (в перехват приходит
+    только subtype 7). Поэтому, пока ввод у Linux, `VolumeMirror` следит
+    за громкостью и mute Mac, возвращает их и шлёт KEY_VOLUMEUP/DOWN/MUTE.
+    В журнал ядра в режиме Linux пишутся сочетания и служебные клавиши
     («диагн.:»), обычный набор не пишется.
+  - Общий буфер обмена (текст до 40 КБ, по USB). Mac: `ClipboardSync`
+    (NSPasteboard.changeCount раз в 0,5 с, «C <base64>» в zb-link). Linux:
+    расширение `zb-ws-watch` (owner-changed выделения CLIPBOARD →
+    `/run/user/1001/zb-clip-out` → zb-link → Mac, и `zb-clip-in` →
+    St.Clipboard). Сокет ядра поднимает SO_SNDBUF: macOS режет UDP на 9 КБ.
   - Клавиатура: модификатор Super для сочетаний — правый (126). У левого в
     раскладке `compose:lwin`, а его отпускание закрывало обзор после
     Super+Пробел. Яркость (144/145), Mission Control, Launchpad и Spotlight
