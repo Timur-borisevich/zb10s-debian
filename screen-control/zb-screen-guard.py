@@ -253,14 +253,69 @@ def streaming():
     if airshow_streaming():
         stream_kind = "airshow"
         return True
-    out = sh("ss -tnp 2>/dev/null | grep uxplay | grep -c ESTAB").strip()
-    try:
-        if int(out) > 0:
-            stream_kind = "uxplay"
-            return True
-    except ValueError:
-        pass
+    if uxplay_estab() > 0:
+        stream_kind = "uxplay"
+        return True
     return False
+
+
+_uxplay_pids = []
+_uxplay_scan_at = 0.0
+UXPLAY_RESCAN = 5.0
+
+
+def _is_uxplay(pid):
+    try:
+        with open("/proc/%s/comm" % pid) as fh:
+            return fh.read().strip() == "uxplay"
+    except OSError:
+        return False
+
+
+def uxplay_pids():
+    """pid процессов uxplay: полный обход /proc раз в UXPLAY_RESCAN с или
+    когда известный процесс пропал; между обходами - только проверка."""
+    global _uxplay_pids, _uxplay_scan_at
+    now = time.time()
+    alive = [pid for pid in _uxplay_pids if _is_uxplay(pid)]
+    if len(alive) != len(_uxplay_pids) or now - _uxplay_scan_at > UXPLAY_RESCAN:
+        alive = [pid for pid in os.listdir("/proc") if pid.isdigit() and _is_uxplay(pid)]
+        _uxplay_scan_at = now
+    _uxplay_pids = alive
+    return alive
+
+
+def uxplay_estab():
+    """Установленные TCP-соединения процессов uxplay - то же, что
+    `ss -tnp | grep uxplay | grep -c ESTAB`, но из /proc: ss -p обходил все
+    процессы системы, ~56 мс процессора дважды в секунду (12.12.2026)."""
+    inodes = set()
+    for pid in uxplay_pids():
+        try:
+            fds = os.listdir("/proc/%s/fd" % pid)
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                target = os.readlink("/proc/%s/fd/%s" % (pid, fd))
+            except OSError:
+                continue
+            if target.startswith("socket:["):
+                inodes.add(target[8:-1])
+    if not inodes:
+        return 0
+    count = 0
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table) as fh:
+                next(fh)
+                for line in fh:
+                    parts = line.split()
+                    if len(parts) > 9 and parts[3] == "01" and parts[9] in inodes:
+                        count += 1
+        except OSError:
+            pass
+    return count
 
 
 # 10.12.2026: планшет - продолжение Mac.  Пока Mac на связи (USB-ядро шлёт
